@@ -33,7 +33,7 @@
             pnlLogin = new Panel();
             picLogo = new PictureBox();
             btnLogin = new Button();
-            chkRememberMe = new CheckBox();
+            chkShowPassword = new CheckBox();
             txtUsername = new TextBox();
             txtPassword = new TextBox();
             lblTitle = new Label();
@@ -61,7 +61,7 @@
             pnlLogin.BackColor = Color.FromArgb(242, 246, 252);
             pnlLogin.Controls.Add(picLogo);
             pnlLogin.Controls.Add(btnLogin);
-            pnlLogin.Controls.Add(chkRememberMe);
+            pnlLogin.Controls.Add(chkShowPassword);
             pnlLogin.Controls.Add(txtUsername);
             pnlLogin.Controls.Add(txtPassword);
             pnlLogin.Controls.Add(lblTitle);
@@ -94,15 +94,15 @@
             btnLogin.UseVisualStyleBackColor = false;
             btnLogin.Click += btnLogin_Click;
             // 
-            // chkRememberMe
+            // chkShowPassword
             // 
-            chkRememberMe.AutoSize = true;
-            chkRememberMe.Location = new Point(35, 275);
-            chkRememberMe.Name = "chkRememberMe";
-            chkRememberMe.Size = new Size(113, 21);
-            chkRememberMe.TabIndex = 4;
-            chkRememberMe.Text = "Remember me";
-            chkRememberMe.UseVisualStyleBackColor = true;
+            chkShowPassword.AutoSize = true;
+            chkShowPassword.Location = new Point(35, 275);
+            chkShowPassword.Name = "chkShowPassword";
+            chkShowPassword.Size = new Size(125, 21);
+            chkShowPassword.TabIndex = 4;
+            chkShowPassword.Text = "Show password";
+            chkShowPassword.UseVisualStyleBackColor = true;
             // 
             // txtUsername
             // 
@@ -164,7 +164,7 @@
         private PictureBox picBackground;
         private Panel pnlLogin;
         private Button btnLogin;
-        private CheckBox chkRememberMe;
+        private CheckBox chkShowPassword;
         private TextBox txtUsername;
         private TextBox txtPassword;
         private Label lblTitle;

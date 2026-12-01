@@ -17,11 +17,13 @@ namespace FitnessCenterManagement.Forms
         public LoginForm()
         {
             InitializeComponent();
+            chkShowPassword.CheckedChanged += (_, _) => txtPassword.UseSystemPasswordChar = !chkShowPassword.Checked;
         }
         private readonly AuthService _authService = new();
 
         private async void btnLogin_Click(object sender, EventArgs e)
         {
+
             errorProvider1.Clear();
             string username = txtUsername.Text.Trim();
             string password = txtPassword.Text;
@@ -82,8 +84,17 @@ namespace FitnessCenterManagement.Forms
                 this.Hide();
 
                 mainForm.ShowDialog();
-
-                this.Close();
+                if (mainForm.WasLoggedOut)
+                {
+                    Show();
+                    Activate();
+                    txtPassword.Clear();
+                    txtUsername.Focus();
+                }
+                else
+                {
+                    Close();
+                }
             }
             catch (SqlException)
             {
