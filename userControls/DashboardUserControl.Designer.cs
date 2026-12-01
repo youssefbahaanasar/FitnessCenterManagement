@@ -175,7 +175,7 @@
             lblMembersValue.Name = "lblMembersValue";
             lblMembersValue.Size = new Size(62, 37);
             lblMembersValue.TabIndex = 2;
-            lblMembersValue.Text = "248";
+            lblMembersValue.Text = "--";
             // 
             // cardTrainers
             // 
@@ -231,7 +231,7 @@
             lblTrainersValue.Name = "lblTrainersValue";
             lblTrainersValue.Size = new Size(42, 37);
             lblTrainersValue.TabIndex = 2;
-            lblTrainersValue.Text = "12";
+            lblTrainersValue.Text = "--";
             // 
             // cardSubscriptions
             // 
@@ -287,7 +287,7 @@
             lblSubscriptionsValue.Name = "lblSubscriptionsValue";
             lblSubscriptionsValue.Size = new Size(62, 37);
             lblSubscriptionsValue.TabIndex = 2;
-            lblSubscriptionsValue.Text = "201";
+            lblSubscriptionsValue.Text = "--";
             // 
             // cardCheckIns
             // 
@@ -343,7 +343,7 @@
             lblCheckInsValue.Name = "lblCheckInsValue";
             lblCheckInsValue.Size = new Size(48, 37);
             lblCheckInsValue.TabIndex = 2;
-            lblCheckInsValue.Text = "37";
+            lblCheckInsValue.Text = "--";
             // 
             // tableCharts
             // 

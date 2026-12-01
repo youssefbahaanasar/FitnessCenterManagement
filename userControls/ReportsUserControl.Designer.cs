@@ -33,7 +33,7 @@ namespace FitnessCenterManagement.userControls
             btnReportSubscriptions = new Button();
             btnReportAttendance = new Button();
             btnReportMembers = new Button();
-            btnExportPdf = new Button();
+            btnExportExcel = new Button();
             panelTabBaseline = new Panel();
             panelActiveUnderline = new Panel();
             panelFilters = new Panel();
@@ -56,12 +56,12 @@ namespace FitnessCenterManagement.userControls
             panelGrid.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)dgvReports).BeginInit();
             SuspendLayout();
-            // 
+            //
             // panelTabs
             // 
             panelTabs.BackColor = Color.FromArgb(244, 247, 251);
             panelTabs.Controls.Add(panelActiveUnderline);
-            panelTabs.Controls.Add(btnExportPdf);
+            panelTabs.Controls.Add(btnExportExcel);
             panelTabs.Controls.Add(btnReportMembers);
             panelTabs.Controls.Add(btnReportAttendance);
             panelTabs.Controls.Add(btnReportSubscriptions);
@@ -120,22 +120,22 @@ namespace FitnessCenterManagement.userControls
             btnReportMembers.Text = "Members Report";
             btnReportMembers.UseVisualStyleBackColor = false;
             // 
-            // btnExportPdf
-            // 
-            btnExportPdf.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnExportPdf.BackColor = Color.White;
-            btnExportPdf.Cursor = Cursors.Hand;
-            btnExportPdf.FlatAppearance.BorderColor = Color.FromArgb(21, 80, 154);
-            btnExportPdf.FlatAppearance.MouseOverBackColor = Color.FromArgb(239, 246, 255);
-            btnExportPdf.FlatStyle = FlatStyle.Flat;
-            btnExportPdf.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold);
-            btnExportPdf.ForeColor = Color.FromArgb(21, 80, 154);
-            btnExportPdf.Location = new Point(716, 8);
-            btnExportPdf.Name = "btnExportPdf";
-            btnExportPdf.Size = new Size(144, 36);
-            btnExportPdf.TabIndex = 3;
-            btnExportPdf.Text = "Export to PDF";
-            btnExportPdf.UseVisualStyleBackColor = false;
+            // btnExportExcel
+            //
+            btnExportExcel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnExportExcel.BackColor = Color.White;
+            btnExportExcel.Cursor = Cursors.Hand;
+            btnExportExcel.FlatAppearance.BorderColor = Color.FromArgb(21, 80, 154);
+            btnExportExcel.FlatAppearance.MouseOverBackColor = Color.FromArgb(239, 246, 255);
+            btnExportExcel.FlatStyle = FlatStyle.Flat;
+            btnExportExcel.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold);
+            btnExportExcel.ForeColor = Color.FromArgb(21, 80, 154);
+            btnExportExcel.Location = new Point(716, 8);
+            btnExportExcel.Name = "btnExportExcel";
+            btnExportExcel.Size = new Size(144, 36);
+            btnExportExcel.TabIndex = 3;
+            btnExportExcel.Text = "Export to Excel";
+            btnExportExcel.UseVisualStyleBackColor = false;
             // 
             // panelTabBaseline
             // 
@@ -377,7 +377,7 @@ namespace FitnessCenterManagement.userControls
         private Button btnReportSubscriptions;
         private Button btnReportAttendance;
         private Button btnReportMembers;
-        private Button btnExportPdf;
+        private Button btnExportExcel;
         private Panel panelTabBaseline;
         private Panel panelActiveUnderline;
         private Panel panelFilters;

@@ -56,7 +56,6 @@ namespace FitnessCenterManagement.userControls
             flowGenderOptions = new FlowLayoutPanel();
             rbMale = new RadioButton();
             rbFemale = new RadioButton();
-            rbOther = new RadioButton();
             flowStatus = new FlowLayoutPanel();
             lblStatus = new Label();
             chkActive = new CheckBox();
@@ -406,7 +405,6 @@ namespace FitnessCenterManagement.userControls
             // 
             flowGenderOptions.Controls.Add(rbMale);
             flowGenderOptions.Controls.Add(rbFemale);
-            flowGenderOptions.Controls.Add(rbOther);
             flowGenderOptions.Dock = DockStyle.Fill;
             flowGenderOptions.Location = new Point(150, 224);
             flowGenderOptions.Margin = new Padding(0);
@@ -419,7 +417,6 @@ namespace FitnessCenterManagement.userControls
             // rbMale
             // 
             rbMale.AutoSize = true;
-            rbMale.Checked = true;
             rbMale.Font = new Font("Segoe UI", 10F);
             rbMale.ForeColor = Color.FromArgb(15, 23, 42);
             rbMale.Location = new Point(0, 12);
@@ -441,18 +438,6 @@ namespace FitnessCenterManagement.userControls
             rbFemale.Size = new Size(70, 23);
             rbFemale.TabIndex = 1;
             rbFemale.Text = "Female";
-            // 
-            // rbOther
-            // 
-            rbOther.AutoSize = true;
-            rbOther.Font = new Font("Segoe UI", 10F);
-            rbOther.ForeColor = Color.FromArgb(15, 23, 42);
-            rbOther.Location = new Point(159, 12);
-            rbOther.Margin = new Padding(0);
-            rbOther.Name = "rbOther";
-            rbOther.Size = new Size(63, 23);
-            rbOther.TabIndex = 2;
-            rbOther.Text = "Other";
             // 
             // flowStatus
             // 
@@ -678,7 +663,6 @@ namespace FitnessCenterManagement.userControls
         private FlowLayoutPanel flowGenderOptions;
         private RadioButton rbMale;
         private RadioButton rbFemale;
-        private RadioButton rbOther;
         private FlowLayoutPanel flowStatus;
         private Label lblStatus;
         private CheckBox chkActive;

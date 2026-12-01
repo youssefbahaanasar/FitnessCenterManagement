@@ -1,67 +1,65 @@
+using FitnessCenterManagement.Data;
 using FitnessCenterManagement.Forms;
+using Microsoft.Data.SqlClient;
 using System.Drawing;
-using System.Windows.Forms;
 
-namespace FitnessCenterManagement.userControls
+namespace FitnessCenterManagement.userControls;
+
+public partial class MembershipPlansUserControl : UserControl
 {
-    // شاشة خطط العضوية - جدول الخطط وزرار إضافة خطة
-    public partial class MembershipPlansUserControl : UserControl
+    private readonly FitnessDataService _data = new();
+
+    public MembershipPlansUserControl()
     {
-        public MembershipPlansUserControl()
-        {
-            InitializeComponent();
-            AddPageTitle("Membership Plans");
-
-            // الصورة من غير أزرار صفحات
-            panelPagination.Visible = false;
-
-            // صفوف الخطط الظاهرة في الصورة
-            dgvPlans.Rows.Add("1", "Basic", "30", "500.00", "Active");
-            dgvPlans.Rows.Add("2", "Standard", "90", "1,350.00", "Active");
-            dgvPlans.Rows.Add("3", "Premium", "180", "2,400.00", "Active");
-            ColorStatus(dgvPlans);
-
-            // زرار إضافة خطة - بيفتح شاشة بيانات الخطة
-            btnAddPlan.Click += (_, _) =>
-            {
-                MainForm? mainForm = FindForm() as MainForm;
-                if (mainForm != null)
-                {
-                    mainForm.LoadView(new AddEditPlanUserControl());
-                }
-            };
-        }
-
-        // عنوان الصفحة
-        private void AddPageTitle(string title)
-        {
-            Label lblPageTitle = new Label();
-            lblPageTitle.Text = title;
-            lblPageTitle.Dock = DockStyle.Top;
-            lblPageTitle.Height = 52;
-            lblPageTitle.Font = new Font("Segoe UI", 20F, FontStyle.Bold);
-            lblPageTitle.ForeColor = Color.FromArgb(15, 23, 42);
-            lblPageTitle.TextAlign = ContentAlignment.MiddleLeft;
-            lblPageTitle.Padding = new Padding(4, 0, 0, 0);
-            Controls.Add(lblPageTitle);
-        }
-
-        // لون الحالة - أخضر لأن كل الخطط نشطة
-        private void ColorStatus(DataGridView grid)
-        {
-            grid.CellFormatting += (_, e) =>
-            {
-                if (grid.Columns[e.ColumnIndex].Name != "colStatus" || e.Value == null)
-                {
-                    return;
-                }
-
-                e.CellStyle.ForeColor = Color.FromArgb(22, 163, 74);
-                e.CellStyle.BackColor = Color.FromArgb(220, 252, 231);
-                e.CellStyle.SelectionForeColor = Color.FromArgb(22, 163, 74);
-                e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-                e.CellStyle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            };
-        }
+        InitializeComponent();
+        AddPageTitle("Membership Plans");
+        panelPagination.Visible = false;
+        ColorStatus(dgvPlans);
+        Load += async (_, _) => await LoadPlansAsync();
+        btnAddPlan.Click += (_, _) => (FindForm() as MainForm)?.LoadView(new AddEditPlanUserControl());
+        dgvPlans.CellContentClick += OnGridCellClick;
     }
+
+    private async Task LoadPlansAsync()
+    {
+        try
+        {
+            var plans = await _data.GetPlansAsync();
+            dgvPlans.Rows.Clear();
+            foreach (System.Data.DataRow plan in plans.Rows)
+            {
+                int row = dgvPlans.Rows.Add(dgvPlans.Rows.Count + 1, plan["Name"], plan["DurationDays"], Convert.ToDecimal(plan["Price"]).ToString("N2"), Convert.ToBoolean(plan["IsActive"]) ? "Active" : "Inactive");
+                dgvPlans.Rows[row].Tag = Convert.ToInt32(plan["MembershipPlanId"]);
+            }
+        }
+        catch (SqlException ex) { ShowDatabaseError(ex); }
+    }
+
+    private async void OnGridCellClick(object? sender, DataGridViewCellEventArgs e)
+    {
+        if (e.RowIndex < 0 || e.ColumnIndex < 0 || dgvPlans.Rows[e.RowIndex].Tag is not int id) return;
+        if (dgvPlans.Columns[e.ColumnIndex].Name == "colEdit")
+        {
+            (FindForm() as MainForm)?.LoadView(new AddEditPlanUserControl(id));
+            return;
+        }
+        if (dgvPlans.Columns[e.ColumnIndex].Name != "colDelete") return;
+        if (MessageBox.Show("Deactivate this plan?", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        try { await _data.DeactivatePlanAsync(id); await LoadPlansAsync(); }
+        catch (SqlException ex) { ShowDatabaseError(ex); }
+    }
+
+    private static void ShowDatabaseError(Exception ex) => MessageBox.Show($"Database operation failed: {ex.Message}", "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+    private void AddPageTitle(string title) => Controls.Add(new Label { Text = title, Dock = DockStyle.Top, Height = 52, Font = new Font("Segoe UI", 20F, FontStyle.Bold), ForeColor = Color.FromArgb(15, 23, 42), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(4, 0, 0, 0) });
+
+    private void ColorStatus(DataGridView grid) => grid.CellFormatting += (_, e) =>
+    {
+        if (e.RowIndex < 0 || grid.Columns[e.ColumnIndex].Name != "colStatus" || e.Value == null) return;
+        bool active = e.Value.ToString() == "Active";
+        e.CellStyle.ForeColor = active ? Color.FromArgb(22, 163, 74) : Color.FromArgb(220, 38, 38);
+        e.CellStyle.BackColor = active ? Color.FromArgb(220, 252, 231) : Color.FromArgb(254, 226, 226);
+        e.CellStyle.SelectionForeColor = e.CellStyle.ForeColor;
+        e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        e.CellStyle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+    };
 }

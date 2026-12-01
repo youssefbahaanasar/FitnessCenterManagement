@@ -1,4 +1,6 @@
 using FitnessCenterManagement.Forms;
+using FitnessCenterManagement.Data;
+using Microsoft.Data.SqlClient;
 using System.Windows.Forms;
 
 namespace FitnessCenterManagement.userControls
@@ -6,18 +8,22 @@ namespace FitnessCenterManagement.userControls
     // شاشة بيانات المدرب - الاسم والتخصص وتاريخ التعيين والصورة
     public partial class AddEditTrainerUserControl : UserControl
     {
-        public AddEditTrainerUserControl()
+        private readonly int? _trainerId;
+
+        public AddEditTrainerUserControl(int? trainerId = null)
         {
             InitializeComponent();
+            dtpHireDate.ShowCheckBox = true;
+            dtpHireDate.Checked = false;
+            _trainerId = trainerId;
+            if (_trainerId.HasValue) Load += LoadTrainerAsync;
 
             // إطار حوالين قائمة التخصص
             AddComboBorder(cmbSpecialization);
+            cmbSpecialization.Items.Clear();
+            cmbSpecialization.DropDownStyle = ComboBoxStyle.DropDown;
 
-            // بيانات المدرب الظاهرة في الصورة
-            txtFullName.Text = "Mostafa Ali";
-            txtPhone.Text = "01011112222";
-            cmbSpecialization.SelectedIndex = 0;
-            dtpHireDate.Value = new DateTime(2023, 1, 1);
+            btnSave.Click += SaveTrainerAsync;
 
             // زرار إلغاء - يرجع لشاشة المدربين
             btnCancel.Click += (_, _) =>
@@ -28,6 +34,48 @@ namespace FitnessCenterManagement.userControls
                     mainForm.LoadView(new TrainersUserControl());
                 }
             };
+        }
+
+        private async void LoadTrainerAsync(object? sender, EventArgs e)
+        {
+            try
+            {
+                var result = await new FitnessDataService().GetTrainerAsync(_trainerId!.Value);
+                if (result.Rows.Count == 0) return;
+                var trainer = result.Rows[0];
+                txtFullName.Text = trainer["FullName"].ToString();
+                txtPhone.Text = trainer["Phone"].ToString();
+                if (trainer["Specialization"] != DBNull.Value) cmbSpecialization.Text = trainer["Specialization"].ToString()!;
+                if (trainer["HireDate"] != DBNull.Value)
+                {
+                    dtpHireDate.Value = Convert.ToDateTime(trainer["HireDate"]);
+                    dtpHireDate.Checked = true;
+                }
+                chkActive.Checked = Convert.ToBoolean(trainer["IsActive"]);
+            }
+            catch (SqlException ex) { MessageBox.Show($"Could not load trainer: {ex.Message}", "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
+        private async void SaveTrainerAsync(object? sender, EventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(txtFullName.Text) || string.IsNullOrWhiteSpace(txtPhone.Text))
+            {
+                MessageBox.Show("Name and phone are required.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            try
+            {
+                btnSave.Enabled = false;
+                var data = new FitnessDataService();
+                DateTime? hireDate = dtpHireDate.Checked ? dtpHireDate.Value.Date : null;
+                if (_trainerId.HasValue)
+                    await data.UpdateTrainerAsync(_trainerId.Value, txtFullName.Text.Trim(), txtPhone.Text.Trim(), string.IsNullOrWhiteSpace(cmbSpecialization.Text) ? null : cmbSpecialization.Text.Trim(), hireDate, chkActive.Checked);
+                else
+                    await data.InsertTrainerAsync(txtFullName.Text.Trim(), txtPhone.Text.Trim(), string.IsNullOrWhiteSpace(cmbSpecialization.Text) ? null : cmbSpecialization.Text.Trim(), hireDate, chkActive.Checked);
+                (FindForm() as MainForm)?.LoadView(new TrainersUserControl());
+            }
+            catch (SqlException ex) { MessageBox.Show($"Could not save trainer: {ex.Message}", "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            finally { btnSave.Enabled = true; }
         }
 
         // بيرسم مستطيل رمادي حوالين القائمة عشان تبقى زي باقي الحقول

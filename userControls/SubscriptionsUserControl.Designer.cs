@@ -130,7 +130,7 @@ namespace FitnessCenterManagement.userControls
             cmbStatus.FlatStyle = FlatStyle.Flat;
             cmbStatus.Font = new Font("Segoe UI", 10F);
             cmbStatus.ForeColor = Color.FromArgb(15, 23, 42);
-            cmbStatus.Items.AddRange(new object[] { "All Status", "Active", "Inactive", "Expired" });
+            cmbStatus.Items.AddRange(new object[] { "All Status", "Active", "Upcoming", "Expired", "Inactive" });
             cmbStatus.Location = new Point(316, 16);
             cmbStatus.Name = "cmbStatus";
             cmbStatus.Size = new Size(150, 25);

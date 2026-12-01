@@ -147,7 +147,6 @@ namespace FitnessCenterManagement.userControls
             cmbMember.DropDownStyle = ComboBoxStyle.DropDownList;
             cmbMember.FlatStyle = FlatStyle.Flat;
             cmbMember.Font = new Font("Segoe UI", 10F);
-            cmbMember.Items.AddRange(new object[] { "Ahmed Mohamed", "Sara Ali", "Karim Hassan", "Omar Adel", "Noor Tarek" });
             cmbMember.Margin = new Padding(3, 10, 0, 10);
             cmbMember.Name = "cmbMember";
             // 
@@ -185,7 +184,6 @@ namespace FitnessCenterManagement.userControls
             cmbPlan.DropDownStyle = ComboBoxStyle.DropDownList;
             cmbPlan.FlatStyle = FlatStyle.Flat;
             cmbPlan.Font = new Font("Segoe UI", 10F);
-            cmbPlan.Items.AddRange(new object[] { "Basic", "Standard", "Premium" });
             cmbPlan.Margin = new Padding(3, 10, 0, 10);
             cmbPlan.Name = "cmbPlan";
             // 
@@ -213,7 +211,6 @@ namespace FitnessCenterManagement.userControls
             cmbTrainer.DropDownStyle = ComboBoxStyle.DropDownList;
             cmbTrainer.FlatStyle = FlatStyle.Flat;
             cmbTrainer.Font = new Font("Segoe UI", 10F);
-            cmbTrainer.Items.AddRange(new object[] { "--", "Mostafa Ali", "Rania Saleh" });
             cmbTrainer.Margin = new Padding(3, 10, 0, 10);
             cmbTrainer.Name = "cmbTrainer";
             // 

@@ -425,7 +425,7 @@ namespace FitnessCenterManagement.userControls
             lblMemberValue.Name = "lblMemberValue";
             lblMemberValue.Size = new Size(164, 36);
             lblMemberValue.TabIndex = 1;
-            lblMemberValue.Text = "Ahmed Mohamed";
+            lblMemberValue.Text = "--";
             lblMemberValue.TextAlign = ContentAlignment.MiddleLeft;
             // 
             // lblPlanCaption
@@ -449,7 +449,7 @@ namespace FitnessCenterManagement.userControls
             lblPlanValue.Name = "lblPlanValue";
             lblPlanValue.Size = new Size(164, 36);
             lblPlanValue.TabIndex = 3;
-            lblPlanValue.Text = "Standard";
+            lblPlanValue.Text = "--";
             lblPlanValue.TextAlign = ContentAlignment.MiddleLeft;
             // 
             // lblStartCaption
@@ -473,7 +473,7 @@ namespace FitnessCenterManagement.userControls
             lblStartValue.Name = "lblStartValue";
             lblStartValue.Size = new Size(164, 36);
             lblStartValue.TabIndex = 5;
-            lblStartValue.Text = "01-Jan-2025";
+            lblStartValue.Text = "--";
             lblStartValue.TextAlign = ContentAlignment.MiddleLeft;
             // 
             // lblEndCaption
@@ -497,7 +497,7 @@ namespace FitnessCenterManagement.userControls
             lblEndValue.Name = "lblEndValue";
             lblEndValue.Size = new Size(164, 36);
             lblEndValue.TabIndex = 7;
-            lblEndValue.Text = "31-Mar-2025";
+            lblEndValue.Text = "--";
             lblEndValue.TextAlign = ContentAlignment.MiddleLeft;
             // 
             // AttendanceUserControl

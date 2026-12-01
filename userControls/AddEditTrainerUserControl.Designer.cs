@@ -300,7 +300,6 @@ namespace FitnessCenterManagement.userControls
             cmbSpecialization.FlatStyle = FlatStyle.Flat;
             cmbSpecialization.Font = new Font("Segoe UI", 10F);
             cmbSpecialization.ForeColor = Color.FromArgb(15, 23, 42);
-            cmbSpecialization.Items.AddRange(new object[] { "Fitness", "Nutrition", "Bodybuilding", "Cardio" });
             cmbSpecialization.Location = new Point(153, 120);
             cmbSpecialization.Margin = new Padding(3, 8, 0, 8);
             cmbSpecialization.Name = "cmbSpecialization";

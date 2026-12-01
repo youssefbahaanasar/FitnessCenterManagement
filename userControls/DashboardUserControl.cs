@@ -2,6 +2,8 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Windows.Forms;
+using FitnessCenterManagement.Data;
+using Microsoft.Data.SqlClient;
 
 namespace FitnessCenterManagement.userControls
 {
@@ -9,12 +11,12 @@ namespace FitnessCenterManagement.userControls
     public partial class DashboardUserControl : UserControl
     {
         // حضور آخر 7 أيام - من السبت للجمعة، نفس أرقام الصورة
-        private readonly int[] _attendance = { 22, 33, 38, 28, 43, 46, 40 };
-        private readonly string[] _days = { "Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri" };
+        private readonly int[] _attendance = new int[7];
+        private readonly string[] _days = new string[7];
 
         // اشتراكات الصورة: 201 نشط و 47 منتهي
-        private const int ActiveSubscriptions = 201;
-        private const int ExpiredSubscriptions = 47;
+        private int ActiveSubscriptions;
+        private int ExpiredSubscriptions;
 
         public DashboardUserControl() : this("Admin")
         {
@@ -23,6 +25,8 @@ namespace FitnessCenterManagement.userControls
         public DashboardUserControl(string userName)
         {
             InitializeComponent();
+            lblMembersValue.Text = lblTrainersValue.Text = lblSubscriptionsValue.Text = lblCheckInsValue.Text = "…";
+            Load += async (_, _) => await LoadDashboardAsync();
 
             if (string.IsNullOrWhiteSpace(userName))
             {
@@ -51,6 +55,37 @@ namespace FitnessCenterManagement.userControls
             Circle(panelIconTrainers);
             Circle(panelIconSubscriptions);
             Circle(panelIconCheckIns);
+        }
+
+        private async Task LoadDashboardAsync()
+        {
+            try
+            {
+                var data = new FitnessDataService();
+                var metrics = await data.GetDashboardMetricsAsync();
+                if (metrics.Rows.Count > 0)
+                {
+                    var row = metrics.Rows[0];
+                    lblMembersValue.Text = row["Members"].ToString();
+                    lblTrainersValue.Text = row["Trainers"].ToString();
+                    lblSubscriptionsValue.Text = row["ActiveSubscriptions"].ToString();
+                    lblCheckInsValue.Text = row["CheckIns"].ToString();
+                    ActiveSubscriptions = Convert.ToInt32(row["ActiveSubscriptions"]);
+                    ExpiredSubscriptions = Convert.ToInt32(row["ExpiredSubscriptions"]);
+                }
+                var trend = await data.GetAttendanceTrendAsync();
+                Array.Clear(_attendance);
+                DateTime firstDay = DateTime.Today.AddDays(-6);
+                for (int i = 0; i < 7; i++) _days[i] = firstDay.AddDays(i).ToString("ddd");
+                foreach (System.Data.DataRow day in trend.Rows)
+                {
+                    int index = (Convert.ToDateTime(day["AttendanceDate"]).Date - firstDay).Days;
+                    if (index is >= 0 and < 7) _attendance[index] = Convert.ToInt32(day["CheckIns"]);
+                }
+                panelBars.Invalidate();
+                panelDonut.Invalidate();
+            }
+            catch (SqlException ex) { MessageBox.Show($"Could not load dashboard data: {ex.Message}", "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
 
         // تدوير حواف الكروت الأربعة والرسمين
@@ -110,7 +145,7 @@ namespace FitnessCenterManagement.userControls
             int right = panelBars.Width - 28;
             int top = 64;
             int bottom = panelBars.Height - 40;
-            int max = 50;
+            int max = Math.Max(10, (int)Math.Ceiling(_attendance.DefaultIfEmpty().Max() / 10d) * 10);
 
             if (right <= left || bottom <= top)
             {
@@ -178,8 +213,8 @@ namespace FitnessCenterManagement.userControls
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
             int total = ActiveSubscriptions + ExpiredSubscriptions;
-            int activePercent = (int)Math.Round(ActiveSubscriptions * 100.0 / total);
-            int expiredPercent = 100 - activePercent;
+            int activePercent = total == 0 ? 0 : (int)Math.Round(ActiveSubscriptions * 100.0 / total);
+            int expiredPercent = total == 0 ? 0 : 100 - activePercent;
 
             using Font titleFont = new Font("Segoe UI", 12F, FontStyle.Bold);
             using Font valueFont = new Font("Segoe UI", 18F, FontStyle.Bold);
@@ -201,10 +236,18 @@ namespace FitnessCenterManagement.userControls
             int centerX = panelDonut.Width / 2;
             int centerY = 48 + (size / 2);
             Rectangle pie = new Rectangle(centerX - (size / 2), centerY - (size / 2), size, size);
-            float greenSweep = ActiveSubscriptions * 360f / total;
+            float greenSweep = total == 0 ? 0 : ActiveSubscriptions * 360f / total;
 
-            g.FillPie(green, pie, 210, greenSweep);
-            g.FillPie(red, pie, 210 + greenSweep, 360f - greenSweep);
+            if (total == 0)
+            {
+                using Brush emptyBrush = new SolidBrush(Color.FromArgb(226, 232, 240));
+                g.FillEllipse(emptyBrush, pie);
+            }
+            else
+            {
+                g.FillPie(green, pie, 210, greenSweep);
+                g.FillPie(red, pie, 210 + greenSweep, 360f - greenSweep);
+            }
 
             int hole = (int)(size * 0.64f);
             g.FillEllipse(Brushes.White, centerX - (hole / 2), centerY - (hole / 2), hole, hole);
@@ -217,7 +260,7 @@ namespace FitnessCenterManagement.userControls
 
             int legendTop = panelDonut.Height - 58;
             DrawLegendRow(g, smallFont, green, "Active (" + ActiveSubscriptions + ")", activePercent + "%", 22, legendTop);
-            DrawLegendRow(g, smallFont, red, "Expired (" + ExpiredSubscriptions + ")", expiredPercent + "%", 22, legendTop + 26);
+            DrawLegendRow(g, smallFont, red, "Expired / inactive (" + ExpiredSubscriptions + ")", expiredPercent + "%", 22, legendTop + 26);
         }
 
         // سطر في مفتاح الرسم: اللون، الاسم، والنسبة

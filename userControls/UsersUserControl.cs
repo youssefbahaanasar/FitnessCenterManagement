@@ -1,78 +1,68 @@
+using FitnessCenterManagement.Data;
 using FitnessCenterManagement.Forms;
+using Microsoft.Data.SqlClient;
 using System.Drawing;
-using System.Windows.Forms;
 
-namespace FitnessCenterManagement.userControls
+namespace FitnessCenterManagement.userControls;
+
+public partial class UsersUserControl : UserControl
 {
-    // شاشة المستخدمين - جدول المستخدمين وزرار الإضافة
-    public partial class UsersUserControl : UserControl
+    private readonly FitnessDataService _data = new();
+
+    public UsersUserControl()
     {
-        public UsersUserControl()
-        {
-            InitializeComponent();
-            AddPageTitle("Users");
-
-            // الصورة من غير أزرار صفحات
-            panelPagination.Visible = false;
-
-            // صفوف المستخدمين الظاهرة في الصورة
-            dgvUsers.Rows.Add("1", "admin", "Admin", "Active", "01-Jan-2024 10:00 AM");
-            dgvUsers.Rows.Add("2", "reception1", "Receptionist", "Active", "05-Jan-2024 02:30 PM");
-            dgvUsers.Rows.Add("3", "reception2", "Receptionist", "Inactive", "12-Feb-2024 09:15 AM");
-            ColorStatus(dgvUsers);
-
-            // زرار إضافة مستخدم جديد - بيفتح شاشة بيانات المستخدم
-            btnAddUser.Click += (_, _) =>
-            {
-                MainForm? mainForm = FindForm() as MainForm;
-                if (mainForm != null)
-                {
-                    mainForm.LoadView(new AddEditUserUserControl());
-                }
-            };
-        }
-
-        // عنوان الصفحة
-        private void AddPageTitle(string title)
-        {
-            Label lblPageTitle = new Label();
-            lblPageTitle.Text = title;
-            lblPageTitle.Dock = DockStyle.Top;
-            lblPageTitle.Height = 52;
-            lblPageTitle.Font = new Font("Segoe UI", 20F, FontStyle.Bold);
-            lblPageTitle.ForeColor = Color.FromArgb(15, 23, 42);
-            lblPageTitle.TextAlign = ContentAlignment.MiddleLeft;
-            lblPageTitle.Padding = new Padding(4, 0, 0, 0);
-            Controls.Add(lblPageTitle);
-        }
-
-        // لون الحالة - أخضر للنشط وأحمر لغير النشط
-        private void ColorStatus(DataGridView grid)
-        {
-            grid.CellFormatting += (_, e) =>
-            {
-                if (grid.Columns[e.ColumnIndex].Name != "colStatus" || e.Value == null)
-                {
-                    return;
-                }
-
-                string status = e.Value.ToString() ?? "";
-                if (status == "Active")
-                {
-                    e.CellStyle.ForeColor = Color.FromArgb(22, 163, 74);
-                    e.CellStyle.BackColor = Color.FromArgb(220, 252, 231);
-                    e.CellStyle.SelectionForeColor = Color.FromArgb(22, 163, 74);
-                }
-                else
-                {
-                    e.CellStyle.ForeColor = Color.FromArgb(220, 38, 38);
-                    e.CellStyle.BackColor = Color.FromArgb(254, 226, 226);
-                    e.CellStyle.SelectionForeColor = Color.FromArgb(220, 38, 38);
-                }
-
-                e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-                e.CellStyle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            };
-        }
+        InitializeComponent();
+        AddPageTitle("Users");
+        panelPagination.Visible = false;
+        panelPagination.Visible = false;
+        ColorStatus(dgvUsers);
+        Load += async (_, _) => await LoadUsersAsync();
+        btnAddUser.Click += (_, _) => (FindForm() as MainForm)?.LoadView(new AddEditUserUserControl());
+        dgvUsers.CellContentClick += OnGridCellClick;
     }
+
+    private async Task LoadUsersAsync()
+    {
+        try
+        {
+            var users = await _data.GetUsersAsync();
+            dgvUsers.Rows.Clear();
+            foreach (System.Data.DataRow user in users.Rows)
+            {
+                int row = dgvUsers.Rows.Add(dgvUsers.Rows.Count + 1, user["Username"], user["Role"],
+                    Convert.ToBoolean(user["IsActive"]) ? "Active" : "Inactive",
+                    Convert.ToDateTime(user["CreatedAt"]).ToString("dd-MMM-yyyy hh:mm tt"));
+                dgvUsers.Rows[row].Tag = Convert.ToInt32(user["UserId"]);
+            }
+        }
+        catch (SqlException ex) { ShowDatabaseError(ex); }
+    }
+
+    private async void OnGridCellClick(object? sender, DataGridViewCellEventArgs e)
+    {
+        if (e.RowIndex < 0 || e.ColumnIndex < 0 || dgvUsers.Rows[e.RowIndex].Tag is not int id) return;
+        if (dgvUsers.Columns[e.ColumnIndex].Name == "colEdit")
+        {
+            (FindForm() as MainForm)?.LoadView(new AddEditUserUserControl(id));
+            return;
+        }
+        if (dgvUsers.Columns[e.ColumnIndex].Name != "colDelete") return;
+        if (MessageBox.Show("Deactivate this user? They will no longer be able to sign in.", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        try { await _data.DeactivateUserAsync(id); await LoadUsersAsync(); }
+        catch (SqlException ex) { ShowDatabaseError(ex); }
+    }
+
+    private static void ShowDatabaseError(Exception ex) => MessageBox.Show($"Database operation failed: {ex.Message}", "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+    private void AddPageTitle(string title) => Controls.Add(new Label { Text = title, Dock = DockStyle.Top, Height = 52, Font = new Font("Segoe UI", 20F, FontStyle.Bold), ForeColor = Color.FromArgb(15, 23, 42), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(4, 0, 0, 0) });
+
+    private void ColorStatus(DataGridView grid) => grid.CellFormatting += (_, e) =>
+    {
+        if (e.RowIndex < 0 || grid.Columns[e.ColumnIndex].Name != "colStatus" || e.Value == null) return;
+        bool active = e.Value.ToString() == "Active";
+        e.CellStyle.ForeColor = active ? Color.FromArgb(22, 163, 74) : Color.FromArgb(220, 38, 38);
+        e.CellStyle.BackColor = active ? Color.FromArgb(220, 252, 231) : Color.FromArgb(254, 226, 226);
+        e.CellStyle.SelectionForeColor = e.CellStyle.ForeColor;
+        e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        e.CellStyle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+    };
 }

@@ -11,6 +11,7 @@ namespace FitnessCenterManagement.Forms
 
     public partial class MainForm : Form
     {
+        public bool WasLoggedOut { get; private set; }
         private readonly UserRole _currentUserRole;
         private readonly string _userName;
         private UserControl? _activeView;
@@ -67,6 +68,8 @@ namespace FitnessCenterManagement.Forms
 
                 OpenPage(btnUserManagement, new UsersUserControl());
             };
+
+            btnSettings.Click += (_, _) => OpenPage(btnSettings, new SettingsUserControl(_currentUserRole));
         }
 
         // إخفاء أزرار الأدمن عن موظف الاستقبال
@@ -111,11 +114,13 @@ namespace FitnessCenterManagement.Forms
         // زرار الخروج - يقفل الصفحة
         private void button8_Click(object sender, EventArgs e)
         {
+            WasLoggedOut = true;
             Close();
         }
 
         private void logo_Click(object sender, EventArgs e)
         {
+            OpenPage(btnDashboard, new DashboardUserControl(_userName));
         }
     }
 }

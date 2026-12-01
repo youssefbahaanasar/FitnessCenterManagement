@@ -1,68 +1,108 @@
+using FitnessCenterManagement.Data;
+using FitnessCenterManagement.Services;
+using Microsoft.Data.SqlClient;
 using System.Drawing;
-using System.Windows.Forms;
 
-namespace FitnessCenterManagement.userControls
+namespace FitnessCenterManagement.userControls;
+
+public partial class ReportsUserControl : UserControl
 {
-    // شاشة التقارير - اختيار نوع التقرير والفترة وجدول النتيجة
-    public partial class ReportsUserControl : UserControl
+    private string _reportType = "Subscriptions";
+    private int _reportVersion;
+
+    public ReportsUserControl()
     {
-        public ReportsUserControl()
+        InitializeComponent();
+        AddPageTitle("Reports");
+        dtpFrom.Value = DateTime.Today.AddDays(-30);
+        dtpTo.Value = DateTime.Today;
+        ColorStatus(dgvReports);
+        SelectReport("Subscriptions", btnReportSubscriptions);
+        btnReportSubscriptions.Click += (_, _) => SelectReport("Subscriptions", btnReportSubscriptions);
+        btnReportAttendance.Click += (_, _) => SelectReport("Attendance", btnReportAttendance);
+        btnReportMembers.Click += (_, _) => SelectReport("Members", btnReportMembers);
+        btnGenerateReport.Click += GenerateReportAsync;
+        btnExportExcel.Click += ExportReport;
+        Load += GenerateReportAsync;
+    }
+
+    private void SelectReport(string type, Button selected)
+    {
+        _reportType = type;
+        foreach (var button in new[] { btnReportSubscriptions, btnReportAttendance, btnReportMembers })
         {
-            InitializeComponent();
-            AddPageTitle("Reports");
-
-            // الفترة الظاهرة في الصورة
-            dtpFrom.Value = new DateTime(2025, 1, 1);
-            dtpTo.Value = new DateTime(2025, 1, 31);
-
-            // صفوف تقرير الاشتراكات الظاهرة في الصورة
-            dgvReports.Rows.Add("1", "Ahmed Mohamed", "Standard", "01-Jan-2025", "31-Mar-2025", "1,350.00", "Active");
-            dgvReports.Rows.Add("2", "Sara Ali", "Premium", "15-Jan-2025", "13-Jul-2025", "2,400.00", "Active");
-            dgvReports.Rows.Add("3", "Karim Hassan", "Basic", "10-Feb-2025", "12-Mar-2025", "500.00", "Expired");
-            ColorStatus(dgvReports);
-        }
-
-        // عنوان الصفحة
-        private void AddPageTitle(string title)
-        {
-            Label lblPageTitle = new Label();
-            lblPageTitle.Text = title;
-            lblPageTitle.Dock = DockStyle.Top;
-            lblPageTitle.Height = 52;
-            lblPageTitle.Font = new Font("Segoe UI", 20F, FontStyle.Bold);
-            lblPageTitle.ForeColor = Color.FromArgb(15, 23, 42);
-            lblPageTitle.TextAlign = ContentAlignment.MiddleLeft;
-            lblPageTitle.Padding = new Padding(4, 0, 0, 0);
-            Controls.Add(lblPageTitle);
-        }
-
-        // لون الحالة - أخضر للنشط وأحمر للمنتهي
-        private void ColorStatus(DataGridView grid)
-        {
-            grid.CellFormatting += (_, e) =>
-            {
-                if (grid.Columns[e.ColumnIndex].Name != "colStatus" || e.Value == null)
-                {
-                    return;
-                }
-
-                string status = e.Value.ToString() ?? "";
-                if (status == "Active")
-                {
-                    e.CellStyle.ForeColor = Color.FromArgb(22, 163, 74);
-                    e.CellStyle.BackColor = Color.FromArgb(220, 252, 231);
-                    e.CellStyle.SelectionForeColor = Color.FromArgb(22, 163, 74);
-                }
-                else
-                {
-                    e.CellStyle.ForeColor = Color.FromArgb(220, 38, 38);
-                    e.CellStyle.BackColor = Color.FromArgb(254, 226, 226);
-                    e.CellStyle.SelectionForeColor = Color.FromArgb(220, 38, 38);
-                }
-
-                e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-                e.CellStyle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            };
+            button.BackColor = button == selected ? Color.FromArgb(21, 80, 154) : Color.White;
+            button.ForeColor = button == selected ? Color.White : Color.FromArgb(51, 65, 85);
         }
     }
+
+    private async void GenerateReportAsync(object? sender, EventArgs e)
+    {
+        int version = ++_reportVersion;
+        if (dtpFrom.Value.Date > dtpTo.Value.Date)
+        {
+            MessageBox.Show("The start date must be before or equal to the end date.", "Invalid date range", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        try
+        {
+            var result = await new FitnessDataService().GetReportAsync(_reportType, dtpFrom.Value.Date, dtpTo.Value.Date);
+            if (version != _reportVersion || IsDisposed) return;
+            dgvReports.Rows.Clear();
+            foreach (System.Data.DataRow item in result.Rows)
+            {
+                string start = Convert.ToDateTime(item["StartDate"]).ToString("dd-MMM-yyyy HH:mm");
+                string end = item["EndDate"] == DBNull.Value ? "--" : Convert.ToDateTime(item["EndDate"]).ToString("dd-MMM-yyyy HH:mm");
+                dgvReports.Rows.Add(dgvReports.Rows.Count + 1, item["MemberName"], item["PlanName"], start, end,
+                    Convert.ToDecimal(item["Amount"]).ToString("N2"), item["Status"]);
+            }
+            ConfigureReportColumns();
+        }
+        catch (SqlException ex) { MessageBox.Show($"Could not generate report: {ex.Message}", "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+    }
+
+    private void ConfigureReportColumns()
+    {
+        colMember.HeaderText = "Member";
+        colPlan.HeaderText = _reportType switch { "Members" => "Phone", "Attendance" => "Record", _ => "Plan" };
+        colStartDate.HeaderText = _reportType == "Members" ? "Joined" : _reportType == "Attendance" ? "Check In" : "Start Date";
+        colEndDate.HeaderText = _reportType == "Attendance" ? "Check Out" : "End Date";
+        colAmount.Visible = _reportType == "Subscriptions";
+        colStatus.Visible = _reportType != "Attendance";
+        colEndDate.Visible = _reportType != "Members";
+    }
+
+    private void ExportReport(object? sender, EventArgs e)
+    {
+        if (dgvReports.Rows.Count == 0) { MessageBox.Show("Generate a report before exporting.", "No report", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Save Excel report",
+            Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+            DefaultExt = "xlsx",
+            AddExtension = true,
+            FileName = $"{_reportType}_Report_{DateTime.Today:yyyyMMdd}.xlsx",
+            OverwritePrompt = true
+        };
+        if (dialog.ShowDialog() != DialogResult.OK) return;
+        try
+        {
+            ExcelReportExporter.Export(dgvReports, _reportType, dtpFrom.Value.Date, dtpTo.Value.Date, dialog.FileName);
+            MessageBox.Show("The Excel report was saved successfully.", "Export complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex) { MessageBox.Show($"Could not export the Excel report: {ex.Message}", "Export failed", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+    }
+
+    private void AddPageTitle(string title) => Controls.Add(new Label { Text = title, Dock = DockStyle.Top, Height = 52, Font = new Font("Segoe UI", 20F, FontStyle.Bold), ForeColor = Color.FromArgb(15, 23, 42), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(4, 0, 0, 0) });
+
+    private void ColorStatus(DataGridView grid) => grid.CellFormatting += (_, e) =>
+    {
+        if (e.RowIndex < 0 || grid.Columns[e.ColumnIndex].Name != "colStatus" || e.Value == null) return;
+        bool active = e.Value.ToString() == "Active";
+        e.CellStyle.ForeColor = active ? Color.FromArgb(22, 163, 74) : Color.FromArgb(220, 38, 38);
+        e.CellStyle.BackColor = active ? Color.FromArgb(220, 252, 231) : Color.FromArgb(254, 226, 226);
+        e.CellStyle.SelectionForeColor = e.CellStyle.ForeColor;
+        e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        e.CellStyle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+    };
 }

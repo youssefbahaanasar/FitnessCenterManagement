@@ -21,7 +21,7 @@ CREATE TABLE dbo.Members (
     Phone NVARCHAR(20) NOT NULL,
     Email NVARCHAR(150) NULL,
     DateOfBirth DATE NULL,
-    Gender NVARCHAR(20) NULL CONSTRAINT CK_Members_Gender CHECK (Gender IN ('Male','Female','Other')),
+    Gender NVARCHAR(20) NULL CONSTRAINT CK_Members_Gender CHECK (Gender IN ('Male','Female')),
     JoinDate DATE NOT NULL CONSTRAINT DF_Members_JoinDate DEFAULT CONVERT(DATE, GETDATE()),
     IsActive BIT NOT NULL CONSTRAINT DF_Members_IsActive DEFAULT (1),
     CONSTRAINT UQ_Members_Phone UNIQUE (Phone)
@@ -87,5 +87,5 @@ GO
 -- * No overlapping active date ranges for a member's subscriptions (if desired).
 -- * Check-in only when member is active and covered by a valid subscription.
 -- * Archive/deactivate members/trainers rather than deleting referenced records.
--- * Derive subscription active/expired from dates, do not store a mutable status.
+-- * Derive subscription status from its dates and the member/plan active flags; do not store a mutable status.
 -- * Hash passwords using a password KDF such as PBKDF2/Argon2id; never plain text.
