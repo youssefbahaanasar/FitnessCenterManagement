@@ -37,6 +37,12 @@ CREATE TABLE dbo.Trainers (
     CONSTRAINT UQ_Trainers_Phone UNIQUE (Phone)
 );
 
+-- Suggested values for the editable trainer specialization ComboBox.
+CREATE TABLE dbo.TrainerSpecializations (
+    TrainerSpecializationId INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    Name NVARCHAR(100) NOT NULL UNIQUE
+);
+
 CREATE TABLE dbo.MembershipPlans (
     MembershipPlanId INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
     Name NVARCHAR(100) NOT NULL UNIQUE,
@@ -56,6 +62,7 @@ CREATE TABLE dbo.Subscriptions (
     StartDate DATE NOT NULL,
     EndDate DATE NOT NULL,
     AmountPaid DECIMAL(10,2) NOT NULL CONSTRAINT CK_Subscriptions_Amount CHECK (AmountPaid >= 0),
+    IsActive BIT NOT NULL CONSTRAINT DF_Subscriptions_IsActive DEFAULT (1),
     CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_Subscriptions_CreatedAt DEFAULT SYSUTCDATETIME(),
     CONSTRAINT FK_Subscriptions_Members FOREIGN KEY (MemberId) REFERENCES dbo.Members(MemberId),
     CONSTRAINT FK_Subscriptions_Trainers FOREIGN KEY (TrainerId) REFERENCES dbo.Trainers(TrainerId),

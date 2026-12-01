@@ -29,22 +29,26 @@ public partial class MembersUserControl : UserControl
         {
             var members = await _data.GetMembersAsync(txtSearch.Text.Trim());
             if (version != _loadVersion || IsDisposed) return;
-            dgvMembers.Rows.Clear();
-            foreach (System.Data.DataRow member in members.Rows)
-            {
-                int row = dgvMembers.Rows.Add(dgvMembers.Rows.Count + 1, member["FullName"], member["Phone"],
-                    member["Gender"] == DBNull.Value ? "--" : member["Gender"],
-                    Convert.ToDateTime(member["JoinDate"]).ToString("dd-MMM-yyyy"),
-                    Convert.ToBoolean(member["IsActive"]) ? "Active" : "Inactive");
-                dgvMembers.Rows[row].Tag = Convert.ToInt32(member["MemberId"]);
-            }
+            members.Columns.Add("Status", typeof(string), "IIF(IsActive, 'Active', 'Inactive')");
+            colFullName.DataPropertyName = "FullName";
+            colPhone.DataPropertyName = "Phone";
+            colGender.DataPropertyName = "Gender";
+            colGender.DefaultCellStyle.NullValue = "--";
+            colJoinDate.DataPropertyName = "JoinDate";
+            colJoinDate.DefaultCellStyle.Format = "dd-MMM-yyyy";
+            colStatus.DataPropertyName = "Status";
+            BindKeyColumn("MemberId");
+            colNumber.DataPropertyName = "RowNumber";
+            members.Columns.Add("RowNumber", typeof(int));
+            for (int i = 0; i < members.Rows.Count; i++) members.Rows[i]["RowNumber"] = i + 1;
+            dgvMembers.DataSource = new BindingSource { DataSource = members };
         }
         catch (SqlException ex) { ShowDatabaseError(ex); }
     }
 
     private async void OnGridCellClick(object? sender, DataGridViewCellEventArgs e)
     {
-        if (e.RowIndex < 0 || e.ColumnIndex < 0 || dgvMembers.Rows[e.RowIndex].Tag is not int id) return;
+        if (e.RowIndex < 0 || e.ColumnIndex < 0 || !int.TryParse(Convert.ToString(dgvMembers.Rows[e.RowIndex].Cells["colMemberId"].Value), out int id)) return;
         if (dgvMembers.Columns[e.ColumnIndex].Name == "colEdit")
         {
             (FindForm() as MainForm)?.LoadView(new AddEditMemberUserControl(id));
@@ -54,6 +58,13 @@ public partial class MembersUserControl : UserControl
         if (MessageBox.Show("Deactivate this member?", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         try { await _data.DeactivateMemberAsync(id); await LoadMembersAsync(); }
         catch (SqlException ex) { ShowDatabaseError(ex); }
+    }
+
+    private void BindKeyColumn(string field)
+    {
+        if (!dgvMembers.Columns.Contains("colMemberId"))
+            dgvMembers.Columns.Add(new DataGridViewTextBoxColumn { Name = "colMemberId", DataPropertyName = field, Visible = false });
+        else if (dgvMembers.Columns["colMemberId"] is DataGridViewColumn keyColumn) keyColumn.DataPropertyName = field;
     }
 
     private static void ShowDatabaseError(Exception ex) => MessageBox.Show($"Database operation failed: {ex.Message}", "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);

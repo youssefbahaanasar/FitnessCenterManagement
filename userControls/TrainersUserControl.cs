@@ -30,22 +30,27 @@ public partial class TrainersUserControl : UserControl
         {
             var trainers = await _data.GetTrainersAsync(txtSearch.Text.Trim());
             if (version != _loadVersion || IsDisposed) return;
-            dgvTrainers.Rows.Clear();
-            foreach (System.Data.DataRow trainer in trainers.Rows)
-            {
-                int row = dgvTrainers.Rows.Add(dgvTrainers.Rows.Count + 1, trainer["FullName"], trainer["Phone"],
-                    trainer["Specialization"] == DBNull.Value ? "--" : trainer["Specialization"],
-                    trainer["HireDate"] == DBNull.Value ? "--" : Convert.ToDateTime(trainer["HireDate"]).ToString("dd-MMM-yyyy"),
-                    Convert.ToBoolean(trainer["IsActive"]) ? "Active" : "Inactive");
-                dgvTrainers.Rows[row].Tag = Convert.ToInt32(trainer["TrainerId"]);
-            }
+            trainers.Columns.Add("Status", typeof(string), "IIF(IsActive, 'Active', 'Inactive')");
+            colNumber.DataPropertyName = "RowNumber";
+            colFullName.DataPropertyName = "FullName";
+            colPhone.DataPropertyName = "Phone";
+            colSpecialization.DataPropertyName = "Specialization";
+            colSpecialization.DefaultCellStyle.NullValue = "--";
+            colHireDate.DataPropertyName = "HireDate";
+            colHireDate.DefaultCellStyle.Format = "dd-MMM-yyyy";
+            colHireDate.DefaultCellStyle.NullValue = "--";
+            colStatus.DataPropertyName = "Status";
+            trainers.Columns.Add("RowNumber", typeof(int));
+            if (!dgvTrainers.Columns.Contains("colTrainerId")) dgvTrainers.Columns.Add(new DataGridViewTextBoxColumn { Name = "colTrainerId", DataPropertyName = "TrainerId", Visible = false });
+            for (int i = 0; i < trainers.Rows.Count; i++) trainers.Rows[i]["RowNumber"] = i + 1;
+            dgvTrainers.DataSource = new BindingSource { DataSource = trainers };
         }
         catch (SqlException ex) { ShowDatabaseError(ex); }
     }
 
     private async void OnGridCellClick(object? sender, DataGridViewCellEventArgs e)
     {
-        if (e.RowIndex < 0 || e.ColumnIndex < 0 || dgvTrainers.Rows[e.RowIndex].Tag is not int id) return;
+        if (e.RowIndex < 0 || e.ColumnIndex < 0 || !int.TryParse(Convert.ToString(dgvTrainers.Rows[e.RowIndex].Cells["colTrainerId"].Value), out int id)) return;
         if (dgvTrainers.Columns[e.ColumnIndex].Name == "colEdit")
         {
             (FindForm() as MainForm)?.LoadView(new AddEditTrainerUserControl(id));

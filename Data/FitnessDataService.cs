@@ -5,6 +5,44 @@ namespace FitnessCenterManagement.Data;
 
 public sealed class FitnessDataService
 {
+    public async Task EnsureCompatibilitySchemaAsync()
+    {
+        const string sql = """
+            IF COL_LENGTH(N'dbo.Subscriptions', N'IsActive') IS NULL
+                ALTER TABLE dbo.Subscriptions ADD IsActive BIT NOT NULL CONSTRAINT DF_Subscriptions_IsActive DEFAULT (1);
+
+            IF OBJECT_ID(N'dbo.TrainerSpecializations', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.TrainerSpecializations (
+                    TrainerSpecializationId INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    Name NVARCHAR(100) NOT NULL UNIQUE
+                );
+            END;
+
+            IF NOT EXISTS (SELECT 1 FROM dbo.TrainerSpecializations WHERE Name=N'Personal Training') INSERT INTO dbo.TrainerSpecializations (Name) VALUES (N'Personal Training');
+            IF NOT EXISTS (SELECT 1 FROM dbo.TrainerSpecializations WHERE Name=N'Strength Training') INSERT INTO dbo.TrainerSpecializations (Name) VALUES (N'Strength Training');
+            IF NOT EXISTS (SELECT 1 FROM dbo.TrainerSpecializations WHERE Name=N'Cardio') INSERT INTO dbo.TrainerSpecializations (Name) VALUES (N'Cardio');
+            IF NOT EXISTS (SELECT 1 FROM dbo.TrainerSpecializations WHERE Name=N'Bodybuilding') INSERT INTO dbo.TrainerSpecializations (Name) VALUES (N'Bodybuilding');
+            IF NOT EXISTS (SELECT 1 FROM dbo.TrainerSpecializations WHERE Name=N'Yoga') INSERT INTO dbo.TrainerSpecializations (Name) VALUES (N'Yoga');
+            IF NOT EXISTS (SELECT 1 FROM dbo.TrainerSpecializations WHERE Name=N'Nutrition') INSERT INTO dbo.TrainerSpecializations (Name) VALUES (N'Nutrition');
+            """;
+
+        using var connection = DatabaseConnection.GetConnection();
+        await connection.OpenAsync();
+        using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable);
+        try
+        {
+            using var command = new SqlCommand(sql, connection, transaction);
+            await command.ExecuteNonQueryAsync();
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
     public async Task<DataTable> GetMembersAsync(string search = "")
     {
         const string sql = """
@@ -67,13 +105,13 @@ public sealed class FitnessDataService
         command => command.Parameters.Add("@Id", SqlDbType.Int).Value = id);
 
     public Task<DataTable> GetSubscriptionAsync(int id) => QueryAsync("""
-        SELECT SubscriptionId, MemberId, MembershipPlanId, TrainerId, PaymentMethod, StartDate, EndDate, AmountPaid
+        SELECT SubscriptionId, MemberId, MembershipPlanId, TrainerId, PaymentMethod, StartDate, EndDate, AmountPaid, IsActive
         FROM dbo.Subscriptions WHERE SubscriptionId=@Id;
         """, command => command.Parameters.Add("@Id", SqlDbType.Int).Value = id);
 
-    public Task UpdateSubscriptionAsync(int id, int memberId, int planId, int? trainerId, string payment, DateTime startDate, DateTime endDate, decimal amount) => ExecuteAsync("""
+    public Task UpdateSubscriptionAsync(int id, int memberId, int planId, int? trainerId, string payment, DateTime startDate, DateTime endDate, decimal amount, bool active) => ExecuteAsync("""
         UPDATE dbo.Subscriptions SET MemberId=@MemberId, MembershipPlanId=@PlanId, TrainerId=@TrainerId,
-          PaymentMethod=@Payment, StartDate=@StartDate, EndDate=@EndDate, AmountPaid=@Amount
+          PaymentMethod=@Payment, StartDate=@StartDate, EndDate=@EndDate, AmountPaid=@Amount, IsActive=@Active
         WHERE SubscriptionId=@Id;
         """, command =>
     {
@@ -86,6 +124,7 @@ public sealed class FitnessDataService
         command.Parameters.Add("@EndDate", SqlDbType.Date).Value = endDate.Date;
         var amountParameter = command.Parameters.Add("@Amount", SqlDbType.Decimal);
         amountParameter.Precision = 10; amountParameter.Scale = 2; amountParameter.Value = amount;
+        command.Parameters.Add("@Active", SqlDbType.Bit).Value = active;
     });
 
     public async Task<DataTable> GetSubscriptionsAsync(string search = "", string status = "All")
@@ -96,7 +135,7 @@ public sealed class FitnessDataService
                         WHEN t.IsActive = 0 THEN CONCAT(t.FullName, N' (Inactive)') ELSE t.FullName END AS TrainerName,
                    s.StartDate, s.EndDate,
                    s.AmountPaid, s.PaymentMethod,
-                   CASE WHEN m.IsActive = 0 OR p.IsActive = 0 THEN N'Inactive'
+                   CASE WHEN s.IsActive = 0 OR m.IsActive = 0 OR p.IsActive = 0 THEN N'Inactive'
                         WHEN s.StartDate > CONVERT(date, GETDATE()) THEN N'Upcoming'
                         WHEN s.EndDate < CONVERT(date, GETDATE()) THEN N'Expired' ELSE N'Active' END AS Status
             FROM dbo.Subscriptions s
@@ -105,10 +144,10 @@ public sealed class FitnessDataService
             LEFT JOIN dbo.Trainers t ON t.TrainerId = s.TrainerId
             WHERE (m.FullName LIKE @Search OR p.Name LIKE @Search OR t.FullName LIKE @Search)
               AND (@Status = N'All'
-                   OR (@Status = N'Inactive' AND (m.IsActive = 0 OR p.IsActive = 0))
-                   OR (@Status = N'Upcoming' AND m.IsActive = 1 AND p.IsActive = 1 AND s.StartDate > CONVERT(date, GETDATE()))
-                   OR (@Status = N'Active' AND m.IsActive = 1 AND p.IsActive = 1 AND s.StartDate <= CONVERT(date, GETDATE()) AND s.EndDate >= CONVERT(date, GETDATE()))
-                   OR (@Status = N'Expired' AND m.IsActive = 1 AND p.IsActive = 1 AND s.EndDate < CONVERT(date, GETDATE())))
+                   OR (@Status = N'Inactive' AND (s.IsActive = 0 OR m.IsActive = 0 OR p.IsActive = 0))
+                   OR (@Status = N'Upcoming' AND s.IsActive = 1 AND m.IsActive = 1 AND p.IsActive = 1 AND s.StartDate > CONVERT(date, GETDATE()))
+                   OR (@Status = N'Active' AND s.IsActive = 1 AND m.IsActive = 1 AND p.IsActive = 1 AND s.StartDate <= CONVERT(date, GETDATE()) AND s.EndDate >= CONVERT(date, GETDATE()))
+                   OR (@Status = N'Expired' AND s.IsActive = 1 AND m.IsActive = 1 AND p.IsActive = 1 AND s.EndDate < CONVERT(date, GETDATE())))
             ORDER BY s.SubscriptionId DESC;
             """;
         return await QueryAsync(sql, command =>
@@ -129,6 +168,9 @@ public sealed class FitnessDataService
     public Task<DataTable> GetActiveTrainersAsync(bool includeInactive = false) => QueryAsync(
         "SELECT TrainerId, FullName FROM dbo.Trainers WHERE IsActive = 1 OR @IncludeInactive = 1 ORDER BY FullName;",
         command => command.Parameters.Add("@IncludeInactive", SqlDbType.Bit).Value = includeInactive);
+
+    public Task<DataTable> GetTrainerSpecializationsAsync() => QueryAsync(
+        "SELECT Name FROM dbo.TrainerSpecializations ORDER BY Name;", _ => { });
 
     public Task<DataTable> GetPlansAsync(string search = "") => QueryAsync("""
         SELECT MembershipPlanId, Name, DurationDays, Price, IsActive
@@ -160,7 +202,7 @@ public sealed class FitnessDataService
         OUTER APPLY (SELECT TOP (1) s.SubscriptionId, s.StartDate, s.EndDate, s.MembershipPlanId
                      FROM dbo.Subscriptions s
                      INNER JOIN dbo.MembershipPlans mp ON mp.MembershipPlanId=s.MembershipPlanId AND mp.IsActive=1
-                     WHERE s.MemberId = m.MemberId AND s.StartDate <= CONVERT(date, GETDATE())
+                     WHERE s.MemberId = m.MemberId AND s.IsActive=1 AND s.StartDate <= CONVERT(date, GETDATE())
                        AND s.EndDate >= CONVERT(date, GETDATE())
                      ORDER BY s.EndDate DESC) s
         LEFT JOIN dbo.MembershipPlans p ON p.MembershipPlanId = s.MembershipPlanId
@@ -177,7 +219,7 @@ public sealed class FitnessDataService
         OUTER APPLY (SELECT TOP (1) s.SubscriptionId, s.StartDate, s.EndDate, s.MembershipPlanId
                      FROM dbo.Subscriptions s
                      INNER JOIN dbo.MembershipPlans mp ON mp.MembershipPlanId=s.MembershipPlanId AND mp.IsActive=1
-                     WHERE s.MemberId=m.MemberId AND s.StartDate <= CONVERT(date, GETDATE()) AND s.EndDate >= CONVERT(date, GETDATE())
+                     WHERE s.MemberId=m.MemberId AND s.IsActive=1 AND s.StartDate <= CONVERT(date, GETDATE()) AND s.EndDate >= CONVERT(date, GETDATE())
                      ORDER BY s.EndDate DESC) s
         LEFT JOIN dbo.MembershipPlans p ON p.MembershipPlanId=s.MembershipPlanId
         WHERE m.FullName LIKE @Search OR m.Phone LIKE @Search
@@ -195,16 +237,49 @@ public sealed class FitnessDataService
           (SELECT COUNT(*) FROM dbo.Subscriptions s
              INNER JOIN dbo.Members m ON m.MemberId=s.MemberId AND m.IsActive=1
              INNER JOIN dbo.MembershipPlans p ON p.MembershipPlanId=s.MembershipPlanId AND p.IsActive=1
-             WHERE s.StartDate <= CONVERT(date, GETDATE()) AND s.EndDate >= CONVERT(date, GETDATE())) AS ActiveSubscriptions,
+             WHERE s.IsActive=1 AND s.StartDate <= CONVERT(date, GETDATE()) AND s.EndDate >= CONVERT(date, GETDATE())) AS ActiveSubscriptions,
           (SELECT COUNT(*) FROM dbo.Subscriptions s
              INNER JOIN dbo.Members m ON m.MemberId=s.MemberId
              INNER JOIN dbo.MembershipPlans p ON p.MembershipPlanId=s.MembershipPlanId
-             WHERE m.IsActive=0 OR p.IsActive=0 OR (s.EndDate < CONVERT(date, GETDATE()) AND s.StartDate <= CONVERT(date, GETDATE()))) AS ExpiredSubscriptions,
+             WHERE s.IsActive=0 OR m.IsActive=0 OR p.IsActive=0
+                OR (s.EndDate < CONVERT(date, GETDATE()) AND s.StartDate <= CONVERT(date, GETDATE()))) AS ExpiredSubscriptions,
           (SELECT COUNT(*) FROM dbo.Attendance WHERE CONVERT(date, CheckInTime) = CONVERT(date, GETDATE())) AS CheckIns;
         """, _ => { });
 
     public Task<DataTable> GetDatabaseInfoAsync() => QueryAsync(
         "SELECT @@SERVERNAME AS ServerName, DB_NAME() AS DatabaseName;", _ => { });
+
+    public async Task<bool> HasUsersAsync()
+    {
+        using var connection = DatabaseConnection.GetConnection();
+        using var command = new SqlCommand("SELECT COUNT_BIG(*) FROM dbo.Users;", connection);
+        await connection.OpenAsync();
+        return Convert.ToInt64(await command.ExecuteScalarAsync()) > 0;
+    }
+
+    public async Task CreateInitialAdminAsync(string username, string passwordHash)
+    {
+        using var connection = DatabaseConnection.GetConnection();
+        await connection.OpenAsync();
+        using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable);
+        try
+        {
+            using var countCommand = new SqlCommand("SELECT COUNT_BIG(*) FROM dbo.Users WITH (UPDLOCK, HOLDLOCK);", connection, transaction);
+            if (Convert.ToInt64(await countCommand.ExecuteScalarAsync()) != 0)
+                throw new InvalidOperationException("An account has already been created. Sign in instead.");
+
+            using var insertCommand = new SqlCommand("INSERT INTO dbo.Users (Username, PasswordHash, Role, IsActive) VALUES (@Username, @Hash, N'Admin', 1);", connection, transaction);
+            insertCommand.Parameters.Add("@Username", SqlDbType.NVarChar, 50).Value = username;
+            insertCommand.Parameters.Add("@Hash", SqlDbType.NVarChar, 255).Value = passwordHash;
+            await insertCommand.ExecuteNonQueryAsync();
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
 
     public Task<DataTable> GetAttendanceTrendAsync() => QueryAsync("""
         SELECT CONVERT(date, CheckInTime) AS AttendanceDate, COUNT(*) AS CheckIns
@@ -231,7 +306,7 @@ public sealed class FitnessDataService
             """, command => AddDateRange(command, from, to)),
         _ => QueryAsync("""
             SELECT m.FullName AS MemberName, p.Name AS PlanName, s.StartDate, s.EndDate, s.AmountPaid AS Amount,
-                   CASE WHEN m.IsActive = 0 OR p.IsActive = 0 THEN N'Inactive'
+                   CASE WHEN s.IsActive = 0 OR m.IsActive = 0 OR p.IsActive = 0 THEN N'Inactive'
                         WHEN s.StartDate > CONVERT(date, GETDATE()) THEN N'Upcoming'
                         WHEN s.EndDate < CONVERT(date, GETDATE()) THEN N'Expired' ELSE N'Active' END AS Status
             FROM dbo.Subscriptions s INNER JOIN dbo.Members m ON m.MemberId = s.MemberId
@@ -264,15 +339,36 @@ public sealed class FitnessDataService
     public Task DeactivateUserAsync(int id) => ExecuteAsync(
         "UPDATE dbo.Users SET IsActive=0 WHERE UserId=@Id;", command => command.Parameters.Add("@Id", SqlDbType.Int).Value = id);
 
-    public Task CheckInAsync(int memberId) => ExecuteAsync("""
-        INSERT INTO dbo.Attendance (MemberId)
-        SELECT @MemberId
-        WHERE EXISTS (SELECT 1 FROM dbo.Members WHERE MemberId=@MemberId AND IsActive=1)
-          AND EXISTS (SELECT 1 FROM dbo.Subscriptions s INNER JOIN dbo.MembershipPlans p ON p.MembershipPlanId=s.MembershipPlanId AND p.IsActive=1
-                      WHERE s.MemberId=@MemberId AND s.StartDate <= CONVERT(date, GETDATE()) AND s.EndDate >= CONVERT(date, GETDATE()))
-          AND NOT EXISTS (SELECT 1 FROM dbo.Attendance WHERE MemberId=@MemberId AND CheckOutTime IS NULL);
-        IF @@ROWCOUNT = 0 THROW 50001, 'Member is inactive, has no current subscription, or already checked in.', 1;
-        """, command => command.Parameters.Add("@MemberId", SqlDbType.Int).Value = memberId);
+    public async Task CheckInAsync(int memberId)
+    {
+        using var connection = DatabaseConnection.GetConnection();
+        await connection.OpenAsync();
+        using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable);
+        try
+        {
+            const string eligibilitySql = """
+                SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.Members WHERE MemberId=@MemberId AND IsActive=1)
+                  AND EXISTS (SELECT 1 FROM dbo.Subscriptions s INNER JOIN dbo.MembershipPlans p ON p.MembershipPlanId=s.MembershipPlanId AND p.IsActive=1
+                              WHERE s.MemberId=@MemberId AND s.IsActive=1 AND s.StartDate <= CONVERT(date, GETDATE()) AND s.EndDate >= CONVERT(date, GETDATE()))
+                  AND NOT EXISTS (SELECT 1 FROM dbo.Attendance WHERE MemberId=@MemberId AND CheckOutTime IS NULL)
+                  THEN 1 ELSE 0 END;
+                """;
+            using var checkCommand = new SqlCommand(eligibilitySql, connection, transaction);
+            checkCommand.Parameters.Add("@MemberId", SqlDbType.Int).Value = memberId;
+            if (Convert.ToInt32(await checkCommand.ExecuteScalarAsync()) != 1)
+                throw new InvalidOperationException("Member is inactive, has no current subscription, or already checked in.");
+
+            using var insertCommand = new SqlCommand("INSERT INTO dbo.Attendance (MemberId) VALUES (@MemberId);", connection, transaction);
+            insertCommand.Parameters.Add("@MemberId", SqlDbType.Int).Value = memberId;
+            await insertCommand.ExecuteNonQueryAsync();
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
 
     public Task CheckOutAsync(int attendanceId) => ExecuteAsync("""
         UPDATE dbo.Attendance SET CheckOutTime=SYSDATETIME()
@@ -331,9 +427,9 @@ public sealed class FitnessDataService
         command.Parameters.Add("@Active", SqlDbType.Bit).Value = active;
     });
 
-    public Task InsertSubscriptionAsync(int memberId, int planId, int? trainerId, string payment, DateTime startDate, DateTime endDate, decimal amount) => ExecuteAsync("""
-        INSERT INTO dbo.Subscriptions (MemberId, MembershipPlanId, TrainerId, PaymentMethod, StartDate, EndDate, AmountPaid)
-        VALUES (@MemberId, @PlanId, @TrainerId, @Payment, @StartDate, @EndDate, @Amount);
+    public Task InsertSubscriptionAsync(int memberId, int planId, int? trainerId, string payment, DateTime startDate, DateTime endDate, decimal amount, bool active) => ExecuteAsync("""
+        INSERT INTO dbo.Subscriptions (MemberId, MembershipPlanId, TrainerId, PaymentMethod, StartDate, EndDate, AmountPaid, IsActive)
+        VALUES (@MemberId, @PlanId, @TrainerId, @Payment, @StartDate, @EndDate, @Amount, @Active);
         """, command =>
     {
         command.Parameters.Add("@MemberId", SqlDbType.Int).Value = memberId;
@@ -343,6 +439,7 @@ public sealed class FitnessDataService
         command.Parameters.Add("@StartDate", SqlDbType.Date).Value = startDate.Date;
         command.Parameters.Add("@EndDate", SqlDbType.Date).Value = endDate.Date;
         command.Parameters.Add("@Amount", SqlDbType.Decimal).Value = amount;
+        command.Parameters.Add("@Active", SqlDbType.Bit).Value = active;
     });
 
     public Task DeactivateMemberAsync(int id) => ExecuteAsync(
@@ -357,10 +454,10 @@ public sealed class FitnessDataService
         using var command = new SqlCommand(sql, connection);
         addParameters(command);
         await connection.OpenAsync();
-        using var reader = await command.ExecuteReaderAsync();
-        var table = new DataTable();
-        table.Load(reader);
-        return table;
+        var result = new DataSet();
+        using var adapter = new SqlDataAdapter(command);
+        adapter.Fill(result, "Results");
+        return result.Tables["Results"]!;
     }
 
     private static async Task ExecuteAsync(string sql, Action<SqlCommand> addParameters)

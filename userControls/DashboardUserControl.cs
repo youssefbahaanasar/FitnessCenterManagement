@@ -10,11 +10,11 @@ namespace FitnessCenterManagement.userControls
     // شاشة الداشبورد - كروت الأرقام ورسم الحضور ودائرة الاشتراكات
     public partial class DashboardUserControl : UserControl
     {
-        // حضور آخر 7 أيام - من السبت للجمعة، نفس أرقام الصورة
+        // Attendance totals for the last seven days.
         private readonly int[] _attendance = new int[7];
         private readonly string[] _days = new string[7];
 
-        // اشتراكات الصورة: 201 نشط و 47 منتهي
+        // Subscription totals shown in the donut chart.
         private int ActiveSubscriptions;
         private int ExpiredSubscriptions;
 
@@ -254,9 +254,10 @@ namespace FitnessCenterManagement.userControls
 
             string totalText = total.ToString();
             SizeF totalSize = g.MeasureString(totalText, valueFont);
-            SizeF membersSize = g.MeasureString("Members", smallFont);
+            const string centerLabel = "Subscriptions";
+            SizeF membersSize = g.MeasureString(centerLabel, smallFont);
             g.DrawString(totalText, valueFont, titleBrush, centerX - (totalSize.Width / 2f), centerY - totalSize.Height + 4);
-            g.DrawString("Members", smallFont, mutedBrush, centerX - (membersSize.Width / 2f), centerY + 2);
+            g.DrawString(centerLabel, smallFont, mutedBrush, centerX - (membersSize.Width / 2f), centerY + 2);
 
             int legendTop = panelDonut.Height - 58;
             DrawLegendRow(g, smallFont, green, "Active (" + ActiveSubscriptions + ")", activePercent + "%", 22, legendTop);

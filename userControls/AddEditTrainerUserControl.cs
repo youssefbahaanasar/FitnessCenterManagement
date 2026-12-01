@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace FitnessCenterManagement.userControls
 {
-    // شاشة بيانات المدرب - الاسم والتخصص وتاريخ التعيين والصورة
+    // شاشة بيانات المدرب - الاسم والتخصص وتاريخ التعيين
     public partial class AddEditTrainerUserControl : UserControl
     {
         private readonly int? _trainerId;
@@ -13,6 +13,7 @@ namespace FitnessCenterManagement.userControls
         public AddEditTrainerUserControl(int? trainerId = null)
         {
             InitializeComponent();
+            panelPhoto.Visible = false;
             dtpHireDate.ShowCheckBox = true;
             dtpHireDate.Checked = false;
             _trainerId = trainerId;
@@ -20,8 +21,10 @@ namespace FitnessCenterManagement.userControls
 
             // إطار حوالين قائمة التخصص
             AddComboBorder(cmbSpecialization);
-            cmbSpecialization.Items.Clear();
             cmbSpecialization.DropDownStyle = ComboBoxStyle.DropDown;
+            cmbSpecialization.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+            cmbSpecialization.AutoCompleteSource = AutoCompleteSource.ListItems;
+            Load += LoadSpecializationOptionsAsync;
 
             btnSave.Click += SaveTrainerAsync;
 
@@ -34,6 +37,25 @@ namespace FitnessCenterManagement.userControls
                     mainForm.LoadView(new TrainersUserControl());
                 }
             };
+        }
+
+        private async void LoadSpecializationOptionsAsync(object? sender, EventArgs e)
+        {
+            try
+            {
+                string? currentValue = cmbSpecialization.Text;
+                var options = await new FitnessDataService().GetTrainerSpecializationsAsync();
+                cmbSpecialization.Items.Clear();
+                cmbSpecialization.Items.AddRange(options.Rows.Cast<System.Data.DataRow>()
+                    .Select(row => row["Name"].ToString()!)
+                    .Where(value => !string.IsNullOrWhiteSpace(value))
+                    .Cast<object>().ToArray());
+                cmbSpecialization.Text = currentValue;
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show($"Could not load specialization options: {ex.Message}", "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private async void LoadTrainerAsync(object? sender, EventArgs e)
