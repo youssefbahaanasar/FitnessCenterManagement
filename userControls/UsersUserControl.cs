@@ -26,21 +26,24 @@ public partial class UsersUserControl : UserControl
         try
         {
             var users = await _data.GetUsersAsync();
-            dgvUsers.Rows.Clear();
-            foreach (System.Data.DataRow user in users.Rows)
-            {
-                int row = dgvUsers.Rows.Add(dgvUsers.Rows.Count + 1, user["Username"], user["Role"],
-                    Convert.ToBoolean(user["IsActive"]) ? "Active" : "Inactive",
-                    Convert.ToDateTime(user["CreatedAt"]).ToString("dd-MMM-yyyy hh:mm tt"));
-                dgvUsers.Rows[row].Tag = Convert.ToInt32(user["UserId"]);
-            }
+            users.Columns.Add("Status", typeof(string), "IIF(IsActive, 'Active', 'Inactive')");
+            users.Columns.Add("RowNumber", typeof(int));
+            colNumber.DataPropertyName = "RowNumber";
+            colUsername.DataPropertyName = "Username";
+            colRole.DataPropertyName = "Role";
+            colStatus.DataPropertyName = "Status";
+            colCreatedAt.DataPropertyName = "CreatedAt";
+            colCreatedAt.DefaultCellStyle.Format = "dd-MMM-yyyy hh:mm tt";
+            if (!dgvUsers.Columns.Contains("colUserId")) dgvUsers.Columns.Add(new DataGridViewTextBoxColumn { Name = "colUserId", DataPropertyName = "UserId", Visible = false });
+            for (int i = 0; i < users.Rows.Count; i++) users.Rows[i]["RowNumber"] = i + 1;
+            dgvUsers.DataSource = new BindingSource { DataSource = users };
         }
         catch (SqlException ex) { ShowDatabaseError(ex); }
     }
 
     private async void OnGridCellClick(object? sender, DataGridViewCellEventArgs e)
     {
-        if (e.RowIndex < 0 || e.ColumnIndex < 0 || dgvUsers.Rows[e.RowIndex].Tag is not int id) return;
+        if (e.RowIndex < 0 || e.ColumnIndex < 0 || !int.TryParse(Convert.ToString(dgvUsers.Rows[e.RowIndex].Cells["colUserId"].Value), out int id)) return;
         if (dgvUsers.Columns[e.ColumnIndex].Name == "colEdit")
         {
             (FindForm() as MainForm)?.LoadView(new AddEditUserUserControl(id));

@@ -13,6 +13,7 @@ namespace FitnessCenterManagement.userControls
         public AddEditMemberUserControl(int? memberId = null)
         {
             InitializeComponent();
+            panelPhoto.Visible = false;
             dtpDateOfBirth.ShowCheckBox = true;
             dtpDateOfBirth.Checked = false;
             _memberId = memberId;

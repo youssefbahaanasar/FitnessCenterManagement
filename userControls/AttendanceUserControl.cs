@@ -219,7 +219,7 @@ public partial class AttendanceUserControl : UserControl
             await LoadAttendanceAsync();
             await RefreshSelectedMemberAsync(memberId);
         }
-        catch (SqlException ex) { MessageBox.Show(ex.Message, "Check-in failed", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException) { MessageBox.Show(ex.Message, "Check-in failed", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         finally { btnCheckIn.Enabled = _memberId.HasValue && _memberEligible && !_hasOpenCheckIn; }
     }
 

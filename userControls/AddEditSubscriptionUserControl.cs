@@ -102,6 +102,7 @@ namespace FitnessCenterManagement.userControls
             dtpStartDate.Value = Convert.ToDateTime(subscription["StartDate"]);
             dtpEndDate.Value = Convert.ToDateTime(subscription["EndDate"]);
             txtAmount.Text = Convert.ToDecimal(subscription["AmountPaid"]).ToString("0.00");
+            chkActive.Checked = Convert.ToBoolean(subscription["IsActive"]);
         }
 
         private async void SaveSubscriptionAsync(object? sender, EventArgs e)
@@ -123,9 +124,9 @@ namespace FitnessCenterManagement.userControls
                 btnSave.Enabled = false;
                 var data = new FitnessDataService();
                 if (_subscriptionId.HasValue)
-                    await data.UpdateSubscriptionAsync(_subscriptionId.Value, memberId, planId, trainerId, payment, dtpStartDate.Value.Date, dtpEndDate.Value.Date, amount);
+                    await data.UpdateSubscriptionAsync(_subscriptionId.Value, memberId, planId, trainerId, payment, dtpStartDate.Value.Date, dtpEndDate.Value.Date, amount, chkActive.Checked);
                 else
-                    await data.InsertSubscriptionAsync(memberId, planId, trainerId, payment, dtpStartDate.Value.Date, dtpEndDate.Value.Date, amount);
+                    await data.InsertSubscriptionAsync(memberId, planId, trainerId, payment, dtpStartDate.Value.Date, dtpEndDate.Value.Date, amount, chkActive.Checked);
                 (FindForm() as MainForm)?.LoadView(new SubscriptionsUserControl());
             }
             catch (SqlException ex) { MessageBox.Show($"Could not save subscription: {ex.Message}", "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error); }

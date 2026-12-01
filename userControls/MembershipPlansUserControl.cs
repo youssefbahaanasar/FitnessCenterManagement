@@ -25,19 +25,24 @@ public partial class MembershipPlansUserControl : UserControl
         try
         {
             var plans = await _data.GetPlansAsync();
-            dgvPlans.Rows.Clear();
-            foreach (System.Data.DataRow plan in plans.Rows)
-            {
-                int row = dgvPlans.Rows.Add(dgvPlans.Rows.Count + 1, plan["Name"], plan["DurationDays"], Convert.ToDecimal(plan["Price"]).ToString("N2"), Convert.ToBoolean(plan["IsActive"]) ? "Active" : "Inactive");
-                dgvPlans.Rows[row].Tag = Convert.ToInt32(plan["MembershipPlanId"]);
-            }
+            plans.Columns.Add("Status", typeof(string), "IIF(IsActive, 'Active', 'Inactive')");
+            plans.Columns.Add("RowNumber", typeof(int));
+            colNumber.DataPropertyName = "RowNumber";
+            colPlanName.DataPropertyName = "Name";
+            colDuration.DataPropertyName = "DurationDays";
+            colPrice.DataPropertyName = "Price";
+            colPrice.DefaultCellStyle.Format = "N2";
+            colStatus.DataPropertyName = "Status";
+            if (!dgvPlans.Columns.Contains("colPlanId")) dgvPlans.Columns.Add(new DataGridViewTextBoxColumn { Name = "colPlanId", DataPropertyName = "MembershipPlanId", Visible = false });
+            for (int i = 0; i < plans.Rows.Count; i++) plans.Rows[i]["RowNumber"] = i + 1;
+            dgvPlans.DataSource = new BindingSource { DataSource = plans };
         }
         catch (SqlException ex) { ShowDatabaseError(ex); }
     }
 
     private async void OnGridCellClick(object? sender, DataGridViewCellEventArgs e)
     {
-        if (e.RowIndex < 0 || e.ColumnIndex < 0 || dgvPlans.Rows[e.RowIndex].Tag is not int id) return;
+        if (e.RowIndex < 0 || e.ColumnIndex < 0 || !int.TryParse(Convert.ToString(dgvPlans.Rows[e.RowIndex].Cells["colPlanId"].Value), out int id)) return;
         if (dgvPlans.Columns[e.ColumnIndex].Name == "colEdit")
         {
             (FindForm() as MainForm)?.LoadView(new AddEditPlanUserControl(id));
