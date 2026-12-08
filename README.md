@@ -1,39 +1,86 @@
-# Fitness Center Management
+# Fitness Center Management System
+
+## Project description
+
+A Windows desktop application for managing a fitness center. It stores members, trainers, membership plans, subscriptions, attendance, and user accounts in SQL Server. Trainers can create workout plans for their assigned members. Members can check their subscription status and view active workout plans by phone number through a TCP network lookup.
 
 ## Requirements
 
-- Windows with .NET 9 Desktop Runtime/SDK.
-- SQL Server LocalDB (installed with Visual Studio) or SQL Server Express. The default connection in `Data/DatabaseConnection.cs` targets `(localdb)\MSSQLLocalDB`.
+- Windows 10 or later.
+- .NET 9 SDK with Windows Forms support (or Visual Studio with the .NET desktop development workload).
+- SQL Server LocalDB or SQL Server Express for the full management application. The default connection string targets `(localdb)\MSSQLLocalDB`.
+- Allow inbound TCP traffic on port `5055` in Windows Firewall when clients connect from other computers.
 
-## New database setup
+## Build and run
 
-1. Open SQL Server Management Studio or Visual Studio's SQL Server Object Explorer and connect to `(localdb)\MSSQLLocalDB`.
-2. Run `Data/DatabaseDesign/FitnessCenterDB.sql` to create the database and tables.
-3. Run `Data/DatabaseDesign/SeedFitnessCenterDB.sql` to insert the starter membership plans. This script is safe to run more than once.
-4. Start the app. On a database with no users, the first-run screen asks you to create the administrator username and password. Passwords are stored as PBKDF2 hashes; there is no shared/default password.
-5. Sign in with that administrator account and add your own members, trainers, and plans.
+From the repository folder in PowerShell:
 
-For an existing database, run `Data/DatabaseDesign/MigrateGenderConstraint.sql`, `Data/DatabaseDesign/MigrateSubscriptionActiveAndSpecializations.sql`, and `Data/DatabaseDesign/MigrateTrainerWorkoutPlans.sql` once each. Then run the seed script again to populate specialization suggestions. Do not run these migrations instead of the full schema on an empty database.
+```powershell
+dotnet restore FitnessCenterManagement.slnx
+dotnet build FitnessCenterManagement.slnx
+dotnet run --project FitnessCenterManagement.csproj
+```
 
-## Database behavior
+Alternatively, open `FitnessCenterManagement.slnx` in Visual Studio, restore NuGet packages, set `FitnessCenterManagement` as the startup project, then choose **Start**.
 
-- UI data is retrieved from SQL Server through `FitnessDataService`; lookup data is bound to the relevant controls, and report exports are generated from retrieved rows.
-- Query results use `SqlDataAdapter.Fill` to populate disconnected `DataTable` objects.
-- Initial admin creation and attendance check-in use `SqlTransaction` with commit/rollback. Attendance also has a filtered unique index to prevent two open check-ins for one member.
-- Member, trainer, plan, and user deactivation is a soft deactivation. Related subscriptions and attendance remain available for history, while dashboards and eligibility checks reflect inactive records.
-- Subscription status is calculated from dates and active member/plan records. Subscription end date and default price are based on the selected plan; the operator can adjust them before saving.
-- Database errors during runtime should be resolved by checking that SQL Server/LocalDB is installed and that the connection string points to the correct instance.
+## Database setup
 
-## Trainer accounts and workout plans
+### New database
 
-- An administrator creates a Trainer login from User Management and links it to that trainer's profile. A trainer can sign in and manage workout plans only for members assigned to them through a subscription.
-- Each workout plan stores its member, title, training details, date range, and active status in `dbo.TrainerWorkoutPlans`.
-- The login screen's **Check membership / trainer plan** button opens a phone-number lookup. It sends the request to the TCP server and displays the membership status plus active workout plans returned by the server; the lookup screen does not query SQL Server directly.
+1. Start SQL Server LocalDB or SQL Server Express.
+2. Open SQL Server Management Studio or Visual Studio's SQL Server Object Explorer and connect to the SQL Server instance.
+3. Run `Data/DatabaseDesign/FitnessCenterDB.sql` to create the database and tables.
+4. Run `Data/DatabaseDesign/SeedFitnessCenterDB.sql` to insert starter membership plans and trainer specialization suggestions. The seed script can be run more than once.
+5. Check `Data/DatabaseConnection.cs` and update the connection string if the SQL Server instance is not `(localdb)\MSSQLLocalDB`.
+6. Run the application. On first launch, create an administrator username and password in the setup screen.
 
-## Async reports and TCP membership lookup
+### Existing database
 
-- The Reports screen exports its current grid snapshot on a worker task. The progress bar tracks rows written to the Excel file. Cancel stops serialization and removes the temporary file; the report can be exported again.
-- The TCP server starts automatically on port `5055` before the login screen, so membership lookup works without signing in first. The **TCP Server** screen shows its state and lets staff stop or restart it. The server accepts multiple simultaneous clients and logs connections/requests.
-- Open **TCP Client** one or more times from the left menu. For same-computer testing, leave the address as `127.0.0.1`; use the server's listening port. Enter a member phone and select **Check membership**. The server reads current member/subscription state from the database and returns a response over the same UTF-8 JSON/newline-framed TCP connection.
-- To test multiple clients, keep the server running and open two TCP Client windows before querying from both. Stop the server to close the listener and connected sockets cleanly.
-- In the login screen's member lookup, use `127.0.0.1` when the server is running on the same computer. For a different computer, enter the server computer's LAN IP and allow inbound TCP traffic on the selected port in Windows Firewall. If another instance already owns port `5055`, this instance can still connect to that server.
+Run these scripts against the existing `FitnessCenterDB` database, in order, if they have not already been applied:
+
+1. `Data/DatabaseDesign/MigrateGenderConstraint.sql`
+2. `Data/DatabaseDesign/MigrateSubscriptionActiveAndSpecializations.sql`
+3. `Data/DatabaseDesign/MigrateTrainerWorkoutPlans.sql`
+4. `Data/DatabaseDesign/SeedFitnessCenterDB.sql`
+
+Do not run migration scripts instead of `FitnessCenterDB.sql` on a new, empty database. The migrations preserve existing records; the full schema script creates a fresh database.
+
+## Starting the server
+
+When the database is available, the app starts its TCP server automatically on port `5055` before showing the login screen. It stays running while users log out and return to the login screen, and stops when the application closes. The **TCP Server** screen shows server activity and can stop or restart the listener.
+
+## Connecting a client
+
+### Member lookup from the login screen
+
+1. Make sure the server computer is running the application and the TCP server is active.
+2. Select **Check membership / trainer plan** on the login screen.
+3. Enter the server address, port, and the member's registered phone number, then select **Check**.
+4. The server queries SQL Server and returns the membership state and active workout plans.
+
+The lookup screen communicates over TCP and does not query SQL Server directly. A client computer can use the network lookup without a local database connection by choosing **Open network lookup** if the startup database connection fails.
+
+### TCP Client screen
+
+After signing in, open **TCP Client**, enter the server address and port, select **Connect**, then enter the member phone and choose **Check membership**. Multiple client windows can connect to the server concurrently.
+
+## IP address and port
+
+- **Port:** `5055` by default. The server screen can be used to stop or restart the server on a different port; clients must use the same port.
+- **Same computer:** use `127.0.0.1` as the server address.
+- **Different computers on the same network:** enter the server computer's LAN IPv4 address (for example, `192.168.1.20`). Find it on the server computer with `ipconfig`. Allow inbound TCP traffic on the server port in Windows Firewall.
+- The server listens on available network interfaces. Ensure client and server can reach each other and that the selected port is not already occupied by another service.
+
+## Multithreading and asynchronous programming
+
+- TCP accepts connections asynchronously. Each accepted client is handled in its own asynchronous task, allowing multiple clients to request membership information without serially blocking each other.
+- Socket reads, writes, and database queries use async APIs so network and database waiting does not block the Windows Forms UI thread.
+- Excel report export runs on a worker task, reports progress to the UI, and supports cancellation.
+- Password hashing and verification run on worker tasks so the CPU-intensive PBKDF2 work does not freeze the UI.
+
+## Network application features
+
+- The TCP client and server exchange UTF-8 JSON messages framed by newline characters.
+- A client sends a `MEMBER_STATUS` request containing a phone number. The server responds with the member's current membership status and active trainer workout plans.
+- The server logs connections and requests, accepts multiple clients, and reads current data from the SQL Server database.
+- Member and plan data is retrieved from the database at request time; the network lookup does not use static sample data.
