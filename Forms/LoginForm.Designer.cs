@@ -33,6 +33,7 @@
             pnlLogin = new Panel();
             picLogo = new PictureBox();
             btnLogin = new Button();
+            btnCheckMembership = new Button();
             chkShowPassword = new CheckBox();
             txtUsername = new TextBox();
             txtPassword = new TextBox();
@@ -61,6 +62,7 @@
             pnlLogin.BackColor = Color.FromArgb(242, 246, 252);
             pnlLogin.Controls.Add(picLogo);
             pnlLogin.Controls.Add(btnLogin);
+            pnlLogin.Controls.Add(btnCheckMembership);
             pnlLogin.Controls.Add(chkShowPassword);
             pnlLogin.Controls.Add(txtUsername);
             pnlLogin.Controls.Add(txtPassword);
@@ -93,6 +95,20 @@
             btnLogin.Text = "Login";
             btnLogin.UseVisualStyleBackColor = false;
             btnLogin.Click += btnLogin_Click;
+            //
+            // btnCheckMembership
+            //
+            btnCheckMembership.BackColor = Color.Transparent;
+            btnCheckMembership.FlatAppearance.BorderSize = 0;
+            btnCheckMembership.FlatStyle = FlatStyle.Flat;
+            btnCheckMembership.Font = new Font("Segoe UI", 9.5F);
+            btnCheckMembership.ForeColor = Color.FromArgb(21, 80, 154);
+            btnCheckMembership.Location = new Point(35, 378);
+            btnCheckMembership.Name = "btnCheckMembership";
+            btnCheckMembership.Size = new Size(310, 28);
+            btnCheckMembership.TabIndex = 7;
+            btnCheckMembership.Text = "Check membership / trainer plan";
+            btnCheckMembership.UseVisualStyleBackColor = false;
             // 
             // chkShowPassword
             // 
@@ -164,6 +180,7 @@
         private PictureBox picBackground;
         private Panel pnlLogin;
         private Button btnLogin;
+        private Button btnCheckMembership;
         private CheckBox chkShowPassword;
         private TextBox txtUsername;
         private TextBox txtPassword;

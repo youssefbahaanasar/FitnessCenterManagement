@@ -14,10 +14,11 @@ public class AuthService
         await connection.OpenAsync();
 
         const string sql = """
-            SELECT UserId, Username, PasswordHash,
-                   Role, IsActive
-            FROM dbo.Users
-            WHERE Username = @Username
+            SELECT u.UserId, u.Username, u.PasswordHash, u.Role, u.IsActive, u.TrainerId,
+                   CONVERT(bit, CASE WHEN u.Role=N'Trainer' THEN COALESCE(t.IsActive, CONVERT(bit, 0)) ELSE 1 END) AS LinkedProfileActive
+            FROM dbo.Users u
+            LEFT JOIN dbo.Trainers t ON t.TrainerId=u.TrainerId
+            WHERE u.Username = @Username
             """;
 
         using var command = new SqlCommand(sql, connection);
@@ -35,13 +36,14 @@ public class AuthService
             Username = reader.GetString(1),
             PasswordHash = reader.GetString(2),
             Role = reader.GetString(3),
-            IsActive = reader.GetBoolean(4)
+            IsActive = reader.GetBoolean(4) && reader.GetBoolean(6),
+            TrainerId = reader.IsDBNull(5) ? null : reader.GetInt32(5)
         };
 
         if (!user.IsActive)
             return null;
 
-        if (!PasswordHasher.Verify(password, user.PasswordHash))
+        if (!await Task.Run(() => PasswordHasher.Verify(password, user.PasswordHash)))
             return null;
 
         // Never expose the hash to UI code

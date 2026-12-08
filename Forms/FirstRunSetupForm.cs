@@ -51,7 +51,9 @@ internal sealed class FirstRunSetupForm : Form
         if (sender is Button button) button.Enabled = false;
         try
         {
-            await _data.CreateInitialAdminAsync(username, PasswordHasher.Hash(_password.Text));
+            string password = _password.Text;
+            string hash = await Task.Run(() => PasswordHasher.Hash(password));
+            await _data.CreateInitialAdminAsync(username, hash);
             DialogResult = DialogResult.OK;
             Close();
         }

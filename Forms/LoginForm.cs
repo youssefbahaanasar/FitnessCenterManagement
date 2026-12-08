@@ -18,6 +18,11 @@ namespace FitnessCenterManagement.Forms
         {
             InitializeComponent();
             chkShowPassword.CheckedChanged += (_, _) => txtPassword.UseSystemPasswordChar = !chkShowPassword.Checked;
+            btnCheckMembership.Click += (_, _) =>
+            {
+                using var memberStatus = new MemberStatusForm();
+                memberStatus.ShowDialog(this);
+            };
         }
         private readonly AuthService _authService = new();
 
@@ -79,7 +84,12 @@ namespace FitnessCenterManagement.Forms
                     return;
                 }
 
-                MainForm mainForm = new MainForm(role, user.Username);
+                if (role == UserRole.Trainer && user.TrainerId is null)
+                {
+                    MessageBox.Show("This trainer account is not linked to a trainer profile.", "Login Failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                MainForm mainForm = new MainForm(role, user.Username, user.TrainerId);
 
                 this.Hide();
 
@@ -96,19 +106,19 @@ namespace FitnessCenterManagement.Forms
                     Close();
                 }
             }
-            catch (SqlException)
+            catch (SqlException ex)
             {
                 MessageBox.Show(
-                    "Unable to connect to the database.",
+                    $"A database error occurred while signing in:\n\n{ex.Message}",
                     "Database Error",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
                 );
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 MessageBox.Show(
-                    "An unexpected error occurred.",
+                    $"Login failed because of an unexpected error.\n\n{ex}",
                     "Error",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
