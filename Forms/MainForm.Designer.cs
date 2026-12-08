@@ -29,18 +29,18 @@
         private void InitializeComponent()
         {
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(MainForm));
-            sidebar = new Panel();
+            sidebar = new BufferedPanel();
             btnscontainer = new Panel();
-            button8 = new Button();
-            btnSettings = new Button();
-            btnUserManagement = new Button();
-            btnReports = new Button();
-            btnMembershipPlans = new Button();
-            btnTrainers = new Button();
-            btnSubscriptions = new Button();
-            btnAttendance = new Button();
-            btnMembers = new Button();
-            btnDashboard = new Button();
+            button8 = new SidebarButton();
+            btnSettings = new SidebarButton();
+            btnUserManagement = new SidebarButton();
+            btnReports = new SidebarButton();
+            btnMembershipPlans = new SidebarButton();
+            btnTrainers = new SidebarButton();
+            btnSubscriptions = new SidebarButton();
+            btnAttendance = new SidebarButton();
+            btnMembers = new SidebarButton();
+            btnDashboard = new SidebarButton();
             logo = new PictureBox();
             pnlcontent = new Panel();
             sidebar.SuspendLayout();
@@ -293,8 +293,8 @@
             // 
             // MainForm
             // 
-            AutoScaleDimensions = new SizeF(7F, 15F);
-            AutoScaleMode = AutoScaleMode.Font;
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
             ClientSize = new Size(1100, 650);
             Controls.Add(pnlcontent);
             Controls.Add(sidebar);
@@ -310,19 +310,19 @@
 
         #endregion
 
-        private Panel sidebar;
+        private BufferedPanel sidebar;
         private PictureBox logo;
         private Panel pnlcontent;
         private Panel btnscontainer;
-        private Button btnUserManagement;
-        private Button btnReports;
-        private Button btnMembershipPlans;
-        private Button btnTrainers;
-        private Button btnSubscriptions;
-        private Button btnAttendance;
-        private Button btnMembers;
-        private Button btnDashboard;
-        private Button button8;
-        private Button btnSettings;
+        private SidebarButton btnUserManagement;
+        private SidebarButton btnReports;
+        private SidebarButton btnMembershipPlans;
+        private SidebarButton btnTrainers;
+        private SidebarButton btnSubscriptions;
+        private SidebarButton btnAttendance;
+        private SidebarButton btnMembers;
+        private SidebarButton btnDashboard;
+        private SidebarButton button8;
+        private SidebarButton btnSettings;
     }
 }
