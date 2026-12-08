@@ -25,6 +25,38 @@ public sealed class FitnessDataService
             IF NOT EXISTS (SELECT 1 FROM dbo.TrainerSpecializations WHERE Name=N'Bodybuilding') INSERT INTO dbo.TrainerSpecializations (Name) VALUES (N'Bodybuilding');
             IF NOT EXISTS (SELECT 1 FROM dbo.TrainerSpecializations WHERE Name=N'Yoga') INSERT INTO dbo.TrainerSpecializations (Name) VALUES (N'Yoga');
             IF NOT EXISTS (SELECT 1 FROM dbo.TrainerSpecializations WHERE Name=N'Nutrition') INSERT INTO dbo.TrainerSpecializations (Name) VALUES (N'Nutrition');
+
+            IF COL_LENGTH(N'dbo.Users', N'TrainerId') IS NULL
+                ALTER TABLE dbo.Users ADD TrainerId INT NULL;
+
+            IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name=N'CK_Users_Role' AND parent_object_id=OBJECT_ID(N'dbo.Users') AND definition NOT LIKE N'%Trainer%')
+                ALTER TABLE dbo.Users DROP CONSTRAINT CK_Users_Role;
+            IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name=N'CK_Users_Role' AND parent_object_id=OBJECT_ID(N'dbo.Users'))
+                ALTER TABLE dbo.Users ADD CONSTRAINT CK_Users_Role CHECK (Role IN (N'Admin', N'Receptionist', N'Trainer'));
+            IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name=N'CK_Users_TrainerLink' AND parent_object_id=OBJECT_ID(N'dbo.Users'))
+                ALTER TABLE dbo.Users ADD CONSTRAINT CK_Users_TrainerLink CHECK
+                    ((Role=N'Trainer' AND TrainerId IS NOT NULL) OR (Role<>N'Trainer' AND TrainerId IS NULL));
+
+            IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_Users_Trainers' AND parent_object_id=OBJECT_ID(N'dbo.Users'))
+                ALTER TABLE dbo.Users ADD CONSTRAINT FK_Users_Trainers FOREIGN KEY (TrainerId) REFERENCES dbo.Trainers(TrainerId);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name=N'UX_Users_TrainerId' AND object_id=OBJECT_ID(N'dbo.Users'))
+                CREATE UNIQUE INDEX UX_Users_TrainerId ON dbo.Users(TrainerId) WHERE TrainerId IS NOT NULL;
+
+            IF OBJECT_ID(N'dbo.TrainerWorkoutPlans', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.TrainerWorkoutPlans (
+                    TrainerWorkoutPlanId INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    TrainerId INT NOT NULL REFERENCES dbo.Trainers(TrainerId),
+                    MemberId INT NOT NULL REFERENCES dbo.Members(MemberId),
+                    Title NVARCHAR(120) NOT NULL,
+                    Details NVARCHAR(MAX) NOT NULL,
+                    StartDate DATE NOT NULL,
+                    EndDate DATE NOT NULL,
+                    IsActive BIT NOT NULL CONSTRAINT DF_TrainerWorkoutPlans_IsActive DEFAULT (1),
+                    CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_TrainerWorkoutPlans_CreatedAt DEFAULT SYSUTCDATETIME(),
+                    CONSTRAINT CK_TrainerWorkoutPlans_Dates CHECK (EndDate >= StartDate)
+                );
+            END;
             """;
 
         using var connection = DatabaseConnection.GetConnection();
@@ -182,7 +214,7 @@ public sealed class FitnessDataService
         """, _ => { });
 
     public Task<DataTable> GetUserAsync(int id) => QueryAsync(
-        "SELECT UserId, Username, Role, IsActive FROM dbo.Users WHERE UserId=@Id;",
+        "SELECT UserId, Username, Role, IsActive, TrainerId FROM dbo.Users WHERE UserId=@Id;",
         command => command.Parameters.Add("@Id", SqlDbType.Int).Value = id);
 
     public Task<DataTable> GetAttendanceAsync(string search = "") => QueryAsync("""
@@ -209,6 +241,84 @@ public sealed class FitnessDataService
         WHERE m.FullName = @Search OR m.Phone = @Search
         ORDER BY m.MemberId;
         """, command => command.Parameters.Add("@Search", SqlDbType.NVarChar, 150).Value = search);
+
+    public Task<DataTable> GetNetworkMemberStatusAsync(string phone) => QueryAsync("""
+        SELECT TOP (1) m.FullName, m.IsActive AS MemberIsActive,
+               s.SubscriptionId, s.IsActive AS SubscriptionIsActive,
+               p.Name AS PlanName, p.IsActive AS PlanIsActive, s.StartDate, s.EndDate,
+               CASE WHEN s.SubscriptionId IS NOT NULL AND s.StartDate > CONVERT(date, GETDATE()) THEN 1 ELSE 0 END AS IsUpcoming,
+               CASE WHEN s.SubscriptionId IS NOT NULL AND s.EndDate < CONVERT(date, GETDATE()) THEN 1 ELSE 0 END AS IsExpired
+        FROM dbo.Members m
+        OUTER APPLY (
+            SELECT TOP (1) s.SubscriptionId, s.IsActive, s.StartDate, s.EndDate, s.MembershipPlanId
+            FROM dbo.Subscriptions s WHERE s.MemberId=m.MemberId
+            ORDER BY CASE WHEN s.IsActive=1 AND s.StartDate <= CONVERT(date, GETDATE()) AND s.EndDate >= CONVERT(date, GETDATE()) THEN 0 ELSE 1 END,
+                     s.StartDate DESC, s.SubscriptionId DESC
+        ) s
+        LEFT JOIN dbo.MembershipPlans p ON p.MembershipPlanId=s.MembershipPlanId
+        WHERE m.Phone=@Phone;
+        """, command => command.Parameters.Add("@Phone", SqlDbType.NVarChar, 20).Value = phone);
+
+    public Task<DataTable> GetMembersAssignedToTrainerAsync(int trainerId) => QueryAsync("""
+        SELECT DISTINCT m.MemberId, m.FullName
+        FROM dbo.Members m
+        INNER JOIN dbo.Subscriptions s ON s.MemberId=m.MemberId AND s.TrainerId=@TrainerId
+        WHERE m.IsActive=1
+        ORDER BY m.FullName;
+        """, command => command.Parameters.Add("@TrainerId", SqlDbType.Int).Value = trainerId);
+
+    public Task<DataTable> GetTrainerWorkoutPlansAsync(int trainerId) => QueryAsync("""
+        SELECT w.TrainerWorkoutPlanId, w.MemberId, m.FullName AS MemberName, w.Title, w.Details,
+               w.StartDate, w.EndDate, w.IsActive
+        FROM dbo.TrainerWorkoutPlans w
+        INNER JOIN dbo.Members m ON m.MemberId=w.MemberId
+        WHERE w.TrainerId=@TrainerId
+        ORDER BY w.IsActive DESC, w.EndDate DESC, w.Title;
+        """, command => command.Parameters.Add("@TrainerId", SqlDbType.Int).Value = trainerId);
+
+    public Task<DataTable> GetTrainerWorkoutPlanAsync(int trainerId, int planId) => QueryAsync("""
+        SELECT TrainerWorkoutPlanId, MemberId, Title, Details, StartDate, EndDate, IsActive
+        FROM dbo.TrainerWorkoutPlans WHERE TrainerId=@TrainerId AND TrainerWorkoutPlanId=@PlanId;
+        """, command =>
+    {
+        command.Parameters.Add("@TrainerId", SqlDbType.Int).Value = trainerId;
+        command.Parameters.Add("@PlanId", SqlDbType.Int).Value = planId;
+    });
+
+    public Task InsertTrainerWorkoutPlanAsync(int trainerId, int memberId, string title, string details, DateTime startDate, DateTime endDate, bool active) => ExecuteAsync("""
+        IF NOT EXISTS (SELECT 1 FROM dbo.Subscriptions WHERE TrainerId=@TrainerId AND MemberId=@MemberId)
+            THROW 50011, 'The selected member is not assigned to this trainer.', 1;
+        INSERT INTO dbo.TrainerWorkoutPlans (TrainerId, MemberId, Title, Details, StartDate, EndDate, IsActive)
+        VALUES (@TrainerId, @MemberId, @Title, @Details, @StartDate, @EndDate, @Active);
+        """, command => AddWorkoutPlanParameters(command, trainerId, memberId, title, details, startDate, endDate, active));
+
+    public Task UpdateTrainerWorkoutPlanAsync(int trainerId, int planId, int memberId, string title, string details, DateTime startDate, DateTime endDate, bool active) => ExecuteAsync("""
+        IF NOT EXISTS (SELECT 1 FROM dbo.Subscriptions WHERE TrainerId=@TrainerId AND MemberId=@MemberId)
+            THROW 50011, 'The selected member is not assigned to this trainer.', 1;
+        UPDATE dbo.TrainerWorkoutPlans SET MemberId=@MemberId, Title=@Title, Details=@Details,
+            StartDate=@StartDate, EndDate=@EndDate, IsActive=@Active
+        WHERE TrainerId=@TrainerId AND TrainerWorkoutPlanId=@PlanId;
+        IF @@ROWCOUNT=0 THROW 50012, 'Workout plan was not found for this trainer.', 1;
+        """, command =>
+    {
+        AddWorkoutPlanParameters(command, trainerId, memberId, title, details, startDate, endDate, active);
+        command.Parameters.Add("@PlanId", SqlDbType.Int).Value = planId;
+    });
+
+    public Task<DataTable> GetMemberWorkoutPlansAsync(string phone) => QueryAsync("""
+        SELECT w.Title, w.Details, w.StartDate, w.EndDate, t.FullName AS TrainerName
+        FROM dbo.Members m
+        INNER JOIN dbo.TrainerWorkoutPlans w ON w.MemberId=m.MemberId AND w.IsActive=1
+        INNER JOIN dbo.Trainers t ON t.TrainerId=w.TrainerId AND t.IsActive=1
+        WHERE m.Phone=@Phone AND m.IsActive=1
+          AND EXISTS (
+              SELECT 1 FROM dbo.Subscriptions s
+              INNER JOIN dbo.MembershipPlans p ON p.MembershipPlanId=s.MembershipPlanId AND p.IsActive=1
+              WHERE s.MemberId=m.MemberId AND s.TrainerId=w.TrainerId AND s.IsActive=1
+                AND s.StartDate <= CONVERT(date, GETDATE()) AND s.EndDate >= CONVERT(date, GETDATE())
+          )
+        ORDER BY w.StartDate DESC, w.Title;
+        """, command => command.Parameters.Add("@Phone", SqlDbType.NVarChar, 20).Value = phone);
 
     public Task<DataTable> GetAttendanceMemberSuggestionsAsync(string search) => QueryAsync("""
         SELECT TOP (8) m.MemberId, m.FullName, m.Phone, m.IsActive,
@@ -327,14 +437,15 @@ public sealed class FitnessDataService
     public Task DeactivatePlanAsync(int id) => ExecuteAsync(
         "UPDATE dbo.MembershipPlans SET IsActive=0 WHERE MembershipPlanId=@Id;", command => command.Parameters.Add("@Id", SqlDbType.Int).Value = id);
 
-    public Task InsertUserAsync(string username, string passwordHash, string role, bool active) => ExecuteAsync("""
-        INSERT INTO dbo.Users (Username, PasswordHash, Role, IsActive) VALUES (@Username, @Hash, @Role, @Active);
-        """, command => AddUserParameters(command, username, role, active, passwordHash));
+    public Task InsertUserAsync(string username, string passwordHash, string role, bool active, int? trainerId) => ExecuteAsync("""
+        INSERT INTO dbo.Users (Username, PasswordHash, Role, IsActive, TrainerId)
+        VALUES (@Username, @Hash, @Role, @Active, @TrainerId);
+        """, command => AddUserParameters(command, username, role, active, passwordHash, trainerId));
 
-    public Task UpdateUserAsync(int id, string username, string role, bool active, string? passwordHash) => ExecuteAsync("""
+    public Task UpdateUserAsync(int id, string username, string role, bool active, string? passwordHash, int? trainerId) => ExecuteAsync("""
         UPDATE dbo.Users SET Username=@Username, Role=@Role, IsActive=@Active,
-          PasswordHash=COALESCE(@Hash, PasswordHash) WHERE UserId=@Id;
-        """, command => { AddUserParameters(command, username, role, active, passwordHash); command.Parameters.Add("@Id", SqlDbType.Int).Value = id; });
+          PasswordHash=COALESCE(@Hash, PasswordHash), TrainerId=@TrainerId WHERE UserId=@Id;
+        """, command => { AddUserParameters(command, username, role, active, passwordHash, trainerId); command.Parameters.Add("@Id", SqlDbType.Int).Value = id; });
 
     public Task DeactivateUserAsync(int id) => ExecuteAsync(
         "UPDATE dbo.Users SET IsActive=0 WHERE UserId=@Id;", command => command.Parameters.Add("@Id", SqlDbType.Int).Value = id);
@@ -394,12 +505,24 @@ public sealed class FitnessDataService
         command.Parameters.Add("@Active", SqlDbType.Bit).Value = active;
     }
 
-    private static void AddUserParameters(SqlCommand command, string username, string role, bool active, string? passwordHash)
+    private static void AddUserParameters(SqlCommand command, string username, string role, bool active, string? passwordHash, int? trainerId)
     {
         command.Parameters.Add("@Username", SqlDbType.NVarChar, 50).Value = username;
         command.Parameters.Add("@Role", SqlDbType.NVarChar, 20).Value = role;
         command.Parameters.Add("@Active", SqlDbType.Bit).Value = active;
         command.Parameters.Add("@Hash", SqlDbType.NVarChar, 255).Value = (object?)passwordHash ?? DBNull.Value;
+        command.Parameters.Add("@TrainerId", SqlDbType.Int).Value = (object?)trainerId ?? DBNull.Value;
+    }
+
+    private static void AddWorkoutPlanParameters(SqlCommand command, int trainerId, int memberId, string title, string details, DateTime startDate, DateTime endDate, bool active)
+    {
+        command.Parameters.Add("@TrainerId", SqlDbType.Int).Value = trainerId;
+        command.Parameters.Add("@MemberId", SqlDbType.Int).Value = memberId;
+        command.Parameters.Add("@Title", SqlDbType.NVarChar, 120).Value = title;
+        command.Parameters.Add("@Details", SqlDbType.NVarChar, -1).Value = details;
+        command.Parameters.Add("@StartDate", SqlDbType.Date).Value = startDate.Date;
+        command.Parameters.Add("@EndDate", SqlDbType.Date).Value = endDate.Date;
+        command.Parameters.Add("@Active", SqlDbType.Bit).Value = active;
     }
 
     public Task InsertMemberAsync(string name, string phone, string? email, DateTime? dateOfBirth, string? gender, bool active = true) => ExecuteAsync("""
@@ -448,17 +571,16 @@ public sealed class FitnessDataService
     public Task DeactivateTrainerAsync(int id) => ExecuteAsync(
         "UPDATE dbo.Trainers SET IsActive = 0 WHERE TrainerId = @Id;", command => command.Parameters.Add("@Id", SqlDbType.Int).Value = id);
 
-    private static async Task<DataTable> QueryAsync(string sql, Action<SqlCommand> addParameters)
+    private static Task<DataTable> QueryAsync(string sql, Action<SqlCommand> addParameters) => Task.Run(() =>
     {
         using var connection = DatabaseConnection.GetConnection();
         using var command = new SqlCommand(sql, connection);
         addParameters(command);
-        await connection.OpenAsync();
-        var result = new DataSet();
         using var adapter = new SqlDataAdapter(command);
+        var result = new DataSet();
         adapter.Fill(result, "Results");
         return result.Tables["Results"]!;
-    }
+    });
 
     private static async Task ExecuteAsync(string sql, Action<SqlCommand> addParameters)
     {

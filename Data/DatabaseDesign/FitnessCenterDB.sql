@@ -10,9 +10,11 @@ CREATE TABLE dbo.Users (
     UserId INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
     Username NVARCHAR(50) NOT NULL UNIQUE,
     PasswordHash NVARCHAR(255) NOT NULL,
-    Role NVARCHAR(20) NOT NULL CONSTRAINT CK_Users_Role CHECK (Role IN ('Admin','Receptionist')),
+    Role NVARCHAR(20) NOT NULL CONSTRAINT CK_Users_Role CHECK (Role IN ('Admin','Receptionist','Trainer')),
+    TrainerId INT NULL,
     IsActive BIT NOT NULL CONSTRAINT DF_Users_IsActive DEFAULT (1),
-    CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_Users_CreatedAt DEFAULT SYSUTCDATETIME()
+    CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_Users_CreatedAt DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT CK_Users_TrainerLink CHECK ((Role=N'Trainer' AND TrainerId IS NOT NULL) OR (Role<>N'Trainer' AND TrainerId IS NULL))
 );
 
 CREATE TABLE dbo.Members (
@@ -36,6 +38,9 @@ CREATE TABLE dbo.Trainers (
     IsActive BIT NOT NULL CONSTRAINT DF_Trainers_IsActive DEFAULT (1),
     CONSTRAINT UQ_Trainers_Phone UNIQUE (Phone)
 );
+
+ALTER TABLE dbo.Users ADD CONSTRAINT FK_Users_Trainers
+    FOREIGN KEY (TrainerId) REFERENCES dbo.Trainers(TrainerId);
 
 -- Suggested values for the editable trainer specialization ComboBox.
 CREATE TABLE dbo.TrainerSpecializations (
@@ -68,6 +73,21 @@ CREATE TABLE dbo.Subscriptions (
     CONSTRAINT FK_Subscriptions_Trainers FOREIGN KEY (TrainerId) REFERENCES dbo.Trainers(TrainerId),
     CONSTRAINT FK_Subscriptions_MembershipPlans FOREIGN KEY (MembershipPlanId) REFERENCES dbo.MembershipPlans(MembershipPlanId),
     CONSTRAINT CK_Subscriptions_Dates CHECK (EndDate >= StartDate)
+);
+
+CREATE TABLE dbo.TrainerWorkoutPlans (
+    TrainerWorkoutPlanId INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    TrainerId INT NOT NULL,
+    MemberId INT NOT NULL,
+    Title NVARCHAR(120) NOT NULL,
+    Details NVARCHAR(MAX) NOT NULL,
+    StartDate DATE NOT NULL,
+    EndDate DATE NOT NULL,
+    IsActive BIT NOT NULL CONSTRAINT DF_TrainerWorkoutPlans_IsActive DEFAULT (1),
+    CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_TrainerWorkoutPlans_CreatedAt DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT FK_TrainerWorkoutPlans_Trainers FOREIGN KEY (TrainerId) REFERENCES dbo.Trainers(TrainerId),
+    CONSTRAINT FK_TrainerWorkoutPlans_Members FOREIGN KEY (MemberId) REFERENCES dbo.Members(MemberId),
+    CONSTRAINT CK_TrainerWorkoutPlans_Dates CHECK (EndDate >= StartDate)
 );
 
 

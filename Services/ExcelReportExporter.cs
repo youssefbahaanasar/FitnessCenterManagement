@@ -1,7 +1,6 @@
 using System.IO.Compression;
 using System.Text;
 using System.Xml;
-using System.Windows.Forms;
 
 namespace FitnessCenterManagement.Services;
 
@@ -12,17 +11,32 @@ public static class ExcelReportExporter
     private const string PackageRelationshipNamespace = "http://schemas.openxmlformats.org/package/2006/relationships";
     private const string ContentTypeNamespace = "http://schemas.openxmlformats.org/package/2006/content-types";
 
-    public static void Export(DataGridView grid, string reportName, DateTime from, DateTime to, string filePath)
+    public static void Export(IReadOnlyList<string> headers, IReadOnlyList<string[]> rows,
+        string reportName, DateTime from, DateTime to, string filePath,
+        IProgress<int> progress, CancellationToken cancellationToken)
     {
-        var columns = grid.Columns.Cast<DataGridViewColumn>().Where(column => column.Visible).ToList();
-        using var file = new FileStream(filePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
-        using var archive = new ZipArchive(file, ZipArchiveMode.Create);
-
-        WriteEntry(archive, "[Content_Types].xml", WriteContentTypes);
-        WriteEntry(archive, "_rels/.rels", WritePackageRelationships);
-        WriteEntry(archive, "xl/workbook.xml", WriteWorkbook);
-        WriteEntry(archive, "xl/_rels/workbook.xml.rels", WriteWorkbookRelationships);
-        WriteEntry(archive, "xl/worksheets/sheet1.xml", writer => WriteWorksheet(writer, grid, columns, reportName, from, to));
+        string tempPath = filePath + ".exporting";
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using (var file = new FileStream(tempPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            using (var archive = new ZipArchive(file, ZipArchiveMode.Create))
+            {
+                WriteEntry(archive, "[Content_Types].xml", WriteContentTypes);
+                WriteEntry(archive, "_rels/.rels", WritePackageRelationships);
+                WriteEntry(archive, "xl/workbook.xml", WriteWorkbook);
+                WriteEntry(archive, "xl/_rels/workbook.xml.rels", WriteWorkbookRelationships);
+                WriteEntry(archive, "xl/worksheets/sheet1.xml", writer =>
+                    WriteWorksheet(writer, headers, rows, reportName, from, to, progress, cancellationToken));
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(tempPath, filePath, true);
+        }
+        catch
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+            throw;
+        }
     }
 
     private static void WriteEntry(ZipArchive archive, string path, Action<XmlWriter> writeXml)
@@ -104,21 +118,23 @@ public static class ExcelReportExporter
         writer.WriteEndDocument();
     }
 
-    private static void WriteWorksheet(XmlWriter writer, DataGridView grid,
-        IReadOnlyList<DataGridViewColumn> columns, string reportName, DateTime from, DateTime to)
+    private static void WriteWorksheet(XmlWriter writer, IReadOnlyList<string> headers,
+        IReadOnlyList<string[]> rows, string reportName, DateTime from, DateTime to,
+        IProgress<int> progress, CancellationToken cancellationToken)
     {
         writer.WriteStartDocument();
         writer.WriteStartElement("worksheet", SpreadsheetNamespace);
         writer.WriteStartElement("sheetData", SpreadsheetNamespace);
         WriteRow(writer, 1, new[] { $"{reportName} Report" });
         WriteRow(writer, 2, new[] { $"Period: {from:dd-MMM-yyyy} to {to:dd-MMM-yyyy}" });
-        WriteRow(writer, 4, columns.Select(column => column.HeaderText));
+        WriteRow(writer, 4, headers);
 
         int rowNumber = 5;
-        foreach (DataGridViewRow row in grid.Rows)
+        for (int index = 0; index < rows.Count; index++)
         {
-            if (row.IsNewRow) continue;
-            WriteRow(writer, rowNumber++, columns.Select(column => row.Cells[column.Index].FormattedValue?.ToString() ?? ""));
+            cancellationToken.ThrowIfCancellationRequested();
+            WriteRow(writer, rowNumber++, rows[index]);
+            progress.Report((index + 1) * 100 / rows.Count);
         }
 
         writer.WriteEndElement();
